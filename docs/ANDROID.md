@@ -1,0 +1,6 @@
+# Android — entrega del regalo
+El entregable final es un APK Android instalable y funcional offline, además de la versión web de pruebas.
+Usar Capacitor compatible con las versiones de Node y Vite elegidas. Configurar appId ar.depotreroagloria.game, appName De Potrero a Gloria, webDir dist. Añadir plataforma Android y conservar archivos Gradle y wrapper en Git. No versionar SDK, local.properties, keystores ni contraseñas.
+Diseñar mobile-first, safe areas, controles táctiles, botón atrás, pausa/reanudación, icono y splash originales. Empaquetar fuentes, imágenes y sonidos localmente; no depender de CDN. Guardado persistente, exportación/importación y prueba de recuperación tras cerrar app.
+Añadir workflow GitHub Actions manual (workflow_dispatch) para npm ci, tests, build, cap sync android, configurar Java/Android SDK compatibles y ejecutar Gradle assembleDebug. Subir APK como artifact descargable. Debug APK firmado automáticamente para pruebas/regalo inicial; para distribución estable preferir release firmado con clave privada conservada por el propietario, nunca subirla al repo. No publicar en Google Play.
+Verificar APK en dispositivo Android real antes de entregar. Informar si entorno Codex no dispone de SDK; no afirmar compilación sin evidencia. Documentar instalación desde fuente autorizada y advertir que desinstalar puede borrar partidas.
