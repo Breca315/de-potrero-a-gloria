@@ -12,6 +12,13 @@ const errors = []
 const mobile = await browser.newContext({
   viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1,
 })
+const external = []
+await mobile.route('**/*', (route) => {
+  const url = new URL(route.request().url())
+  if (url.origin === new URL(BASE).origin) return route.continue()
+  external.push(url.origin)
+  return route.abort()
+})
 const page = await mobile.newPage()
 page.on('pageerror', error => errors.push(error.message))
 const button = (name) => page.getByRole('button', { name, exact: true })
@@ -79,6 +86,12 @@ try {
   await tap('Reanudar')
   await page.waitForFunction(() => parseInt(document.querySelector('.power-track i').style.left, 10) >= 66)
   await tap('Patear')
+  const shot = (await state()).pending.shot
+  assert(shot)
+  await page.reload()
+  await tap('Continuar partido')
+  await tap('Ver resultado del tiro')
+  assert.equal((await state()).pending.shot, shot)
   await tap('Confirmar jugada')
   await ready('Final del partido')
   assert.equal((await state()).round, 1)
@@ -138,8 +151,89 @@ try {
   await mkdir('test-results', { recursive: true })
   await desktop.screenshot({ path: 'test-results/inicio-escritorio.png', animations: 'disabled' })
   await page.screenshot({ path: 'test-results/inicio-movil.png', animations: 'disabled' })
+  await page.bringToFront()
+  await page.clock.install()
+  await tap('Minijuegos')
+  await page.locator('.arcade-menu').waitFor()
+  await noOverflow('minijuegos')
+  await page.getByLabel('Rival', { exact: true }).selectOption('Mentiroso')
+  await tap('Practicar')
+  await ready('Truco argentino')
+  await page.getByRole('button', { name: /^Jugar / }).first().tap()
+  const firstAction = (await state()).arcade.active.actions[0]
+  await page.reload()
+  await tap('Continuar · Truco argentino')
+  await ready('Truco argentino')
+  assert.equal((await state()).arcade.active.actions[0], firstAction)
+  await noOverflow('mesa de truco')
+  await page.screenshot({ path: 'test-results/truco-movil.png', animations: 'disabled' })
+  for (let index = 0; index < 100 && !(await button('Guardar resultado').count()); index++) {
+    await page.clock.runFor(1100)
+    for (const name of ['No quiero', 'Al mazo', 'Siguiente mano']) {
+      if (await button(name).count()) {
+        await tap(name)
+        break
+      }
+    }
+  }
+  await tap('Guardar resultado')
+  assert.equal((await state()).arcade.active, undefined)
+  assert.equal((await state()).funds, persisted.funds)
+  assert((await state()).arcade.records.truco)
+
+  await tap('Minijuegos')
+  const startDrill = async (name) => {
+    await page.locator('.arcade-menu').getByRole('button', { name: new RegExp(name) }).tap()
+    await tap('Practicar')
+    await page.getByRole('dialog', { name: 'Minijuego' }).getByRole('heading', { name, exact: true }).waitFor()
+  }
+  await startDrill('Reflejos de arquero')
+  await noOverflow('atajada')
+  await tap('Pausar práctica')
+  await page.clock.runFor(7000)
+  assert.equal((await state()).arcade.active.rounds.length, 0)
+  await tap('Reanudar práctica')
+  for (let index = 0; index < 6; index++) {
+    await page.waitForFunction(() => document.querySelector('.incoming'))
+    await page.locator('.incoming').tap()
+    await page.clock.runFor(1000)
+  }
+  await tap('Guardar resultado')
+  assert((await state()).arcade.records.keeper.score >= 65)
+
+  await startDrill('Memoria táctica')
+  await noOverflow('cancha de memoria')
+  await page.clock.runFor(2450)
+  await page.waitForFunction(() => [...document.querySelectorAll('.drill-pitch button, .moved-answers button')].some(button => !button.disabled))
+  const memoryChoice = page.locator('.drill-pitch button:enabled, .moved-answers button:enabled').first()
+  await memoryChoice.tap()
+  await tap('Salir de la práctica')
+  await tap('Abandonar sesión guardada')
+  await tap('Abandonar')
+  await startDrill('Visión de juego')
+  await page.getByRole('button', { name: 'Pase carril 1' }).tap()
+  assert.equal((await state()).arcade.active.rounds.length, 1)
+  await tap('Salir de la práctica')
+  await tap('Abandonar sesión guardada')
+  await tap('Abandonar')
+  await startDrill('Secuencia de entrenamiento')
+  await page.clock.runFor(2800)
+  await page.locator('.drill-pitch button:enabled').first().tap()
+  await tap('Salir de la práctica')
+  await tap('Abandonar sesión guardada')
+  await tap('Abandonar')
+  await startDrill('Precisión bajo presión')
+  await tap('Soltar')
+  assert.equal((await state()).arcade.active.rounds.length, 1)
+  await tap('Salir de la práctica')
+  await tap('Abandonar sesión guardada')
+  await tap('Abandonar')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await noOverflow('menú en 320 px')
+
   assert.deepEqual(errors, [])
-  console.log('Flujo completo verificado en móvil táctil de 390 px y escritorio de 1440 px.')
+  assert.deepEqual(external, [])
+  console.log('Carrera, truco y cinco ejercicios verificados en móvil táctil de 390 px, con revisión de 320 px y escritorio de 1440 px.')
 } finally {
   await browser.close()
 }

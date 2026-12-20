@@ -60,7 +60,11 @@ export function strengths(game: Game) {
   const [off, def] = styles[game.style]
   const structure = { '4-4-2': [0, 0], '4-3-3': [3, -2], '3-5-2': [1, -2], '5-3-2': [-3, 4] }
   const [shapeOff, shapeDef] = structure[game.shape]
-  return { attack: attack + off + shapeOff, defense: defense + def + shapeDef }
+  const boost = game.arcade?.boost
+  return {
+    attack: attack + off + shapeOff + (boost === 'attack' || boost === 'squad' ? 2 : 0),
+    defense: defense + def + shapeDef + (boost === 'defense' || boost === 'squad' ? 2 : 0),
+  }
 }
 
 export function poisson(rng: Random, lambda: number): number {

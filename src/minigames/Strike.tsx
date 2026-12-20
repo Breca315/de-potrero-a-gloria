@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, Crosshair, Goal, Pause, Play, RotateCcw, X } from 'lucide-react'
+import { cue } from './feedback'
+import type { ArcadeResult } from '../engine/arcadeModel'
 import type { Chance } from '../engine/model'
 import { duelWinner, evaluateShot, keeperLane, meterValue, rivalKick, showPrecision, zoneLabel, ZONES, type Duel, type ShotKind, type ShotOutcome, type Zone } from './shots'
 
@@ -11,24 +13,26 @@ const outcomeTips: Record<ShotOutcome, string> = {
   wall: 'Probá abrir el ángulo o levantar la pelota.',
 }
 
-export function Strike({ kind, chance, onClose, onResolve, backgrounded }: {
-  kind: ShotKind; chance?: Chance; onClose: () => void; onResolve?: (goal: boolean | 'auto') => void; backgrounded: boolean
+export function Strike({ kind, chance, onClose, onResolve, backgrounded, onRecord, onShoot }: {
+  kind: ShotKind; chance?: Chance; onClose: () => void; onResolve?: (goal: boolean | 'auto') => void; backgrounded: boolean; onRecord?: (result: ArcadeResult) => void; onShoot?: (result: ShotOutcome) => boolean
 }) {
   const [difficulty, setDifficulty] = useState(chance?.difficulty ?? 1)
   const [zone, setZone] = useState<Zone>(ZONES[0])
   const [curve, setCurve] = useState(0)
-  const [phase, setPhase] = useState<'aim' | 'charge' | 'result'>('aim')
+  const [phase, setPhase] = useState<'aim' | 'charge' | 'result'>(chance?.shot ? 'result' : 'aim')
   const [paused, setPaused] = useState(false)
-  const [outcome, setOutcome] = useState<ShotOutcome | null>(null)
+  const [outcome, setOutcome] = useState<ShotOutcome | null>(chance?.shot ?? null)
   const [duel, setDuel] = useState<Duel>(emptyDuel)
-  const [frame, setFrame] = useState(0)
+  const [keeper, setKeeper] = useState(1)
+  const marker = useRef<HTMLElement>(null)
+  const started = useRef(performance.now())
   const elapsed = useRef(0)
   const shotButton = useRef<HTMLButtonElement>(null)
   const notice = useRef<HTMLDivElement>(null)
   const penalty = kind === 'penalty'
   const shootout = penalty && !chance
   const attempt = duel.player.length - Number(phase === 'result' && shootout)
-  const lane = keeperLane(frame, difficulty, attempt)
+  const lane = keeper
   const winner = duelWinner(duel)
   const title = penalty ? shootout ? 'Tanda de penales' : 'Penal para tu club' : 'Tiro libre'
 
@@ -40,34 +44,45 @@ export function Strike({ kind, chance, onClose, onResolve, backgrounded }: {
     let previous = performance.now()
     let handle = 0
     function tick(time: number) {
-      elapsed.current += Math.min(50, Math.max(0, time - previous))
+      elapsed.current += Math.max(0, time - previous)
       previous = time
-      setFrame(elapsed.current)
+      if (marker.current) marker.current.style.left = showPrecision(meterValue(elapsed.current)) + '%'
+      setKeeper(keeperLane(elapsed.current, difficulty, attempt))
       handle = requestAnimationFrame(tick)
     }
     handle = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(handle)
-  }, [phase, paused, backgrounded])
+  }, [phase, paused, backgrounded, difficulty, attempt])
   useEffect(() => { if (phase === 'result') notice.current?.focus() }, [phase])
 
   function shoot() {
     if (paused || backgrounded || phase === 'result') return
     if (phase === 'aim') {
       elapsed.current = 0
-      setFrame(0)
+      if (marker.current) marker.current.style.left = '0%'
+      setKeeper(keeperLane(0, difficulty, attempt))
+      cue('tap')
       setPhase('charge')
       return
     }
     const shot = evaluateShot(kind, zone, meterValue(elapsed.current), keeperLane(elapsed.current, difficulty, attempt), difficulty, curve)
+    if (onShoot && !onShoot(shot)) return
     setOutcome(shot)
-    if (shootout) setDuel({ player: [...duel.player, shot === 'goal'], rival: [...duel.rival, rivalKick(attempt, difficulty)] })
+    cue(shot === 'goal' ? 'goal' : 'miss')
+    const nextDuel = { player: [...duel.player, shot === 'goal'], rival: [...duel.rival, rivalKick(attempt, difficulty)] }
+    if (shootout) setDuel(nextDuel)
+    if (!chance && (!shootout || duelWinner(nextDuel))) {
+      const score = shootout ? Math.round(100 * nextDuel.player.filter(Boolean).length / nextDuel.player.length) : shot === 'goal' ? 100 : shot === 'save' ? 55 : 25
+      onRecord?.({ score, duration: Math.min(86_400_000, Math.round(performance.now() - started.current)), outcome: shot === 'goal' ? 'success' : 'miss' })
+    }
     setPhase('result')
   }
 
   function reset(all = false) {
     if (all) setDuel(emptyDuel())
     setOutcome(null)
-    setFrame(0)
+    if (marker.current) marker.current.style.left = '0%'
+    if (!shootout || all) started.current = performance.now()
     setPhase('aim')
     requestAnimationFrame(() => shotButton.current?.focus())
   }
@@ -100,6 +115,7 @@ export function Strike({ kind, chance, onClose, onResolve, backgrounded }: {
         <div className="keeper" style={{ '--keeper-x': outcome === 'save' ? zone.x : lane } as CSSProperties} aria-hidden="true"><i /><b /><span /></div>
       </div>
       {!penalty && <div className="wall" aria-hidden="true"><i /><i /><i /></div>}
+      <div className="shot-particles" aria-hidden="true">{Array.from({ length: 8 }, (_, index) => <i key={index} style={{ '--spark': index } as CSSProperties} />)}</div>
       <div className="ball" style={{ '--ball-x': zone.x, '--ball-y': zone.y, '--curve': curve } as CSSProperties} aria-hidden="true">⬟</div>
       {paused && <div className="pause-mask">PAUSA</div>}
     </div>
@@ -108,7 +124,7 @@ export function Strike({ kind, chance, onClose, onResolve, backgrounded }: {
         <p>{winner ? 'Podés volver a intentar desde el primer tiro.' : outcomeTips[outcome]}</p></div> :
         <p>{paused ? 'Reanudá para seguir.' : phase === 'aim' ? 'Elegí una zona. Tocá Cargar y soltá el tiro en la marca verde.' : '¡Soltá en verde! Mirá hacia dónde se mueve el arquero.'}</p>}
       <div className="power-track" aria-hidden="true" style={{ '--optimal': penalty ? '73%' : '83%' } as CSSProperties}>
-        <span /><i style={{ left: showPrecision(meterValue(frame)) + '%' }} />
+        <span /><i ref={marker} style={{ left: 0 }} />
       </div>
       {!penalty && <label>Efecto <select disabled={paused || phase === 'result'} value={curve} onChange={e => setCurve(Number(e.target.value))}>
         <option value={-0.7}>Hacia la izquierda</option><option value={0}>Recto</option><option value={0.7}>Hacia la derecha</option></select></label>}

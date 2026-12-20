@@ -1,0 +1,120 @@
+.sidebar nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.sidebar nav button { font-size: clamp(.6rem, 1.8vw, .82rem); }
+@media (min-width: 850px) {
+  .sidebar nav { grid-template-columns: minmax(0, 1fr); }
+  .sidebar nav button { font-size: .94rem; }
+}
+.game-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; }
+.game-header h2 { margin-top: 4px; }
+.arcade-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); padding: 12px; gap: 7px; }
+.arcade-menu button { display: grid; text-align: left; justify-items: start; gap: 6px; padding: 10px; background: #1c2c23; border: 1px solid var(--line); border-radius: 9px; transition: transform .16s, background .16s; }
+.arcade-menu button[aria-pressed=true] { background: #2e4126; border-color: var(--lime); }
+.arcade-menu button:active, .button:active { transform: translateY(1px) scale(.985); }
+.arcade-menu button > span { color: var(--lime); font-size: 1.44rem; }
+.arcade-menu button > small { color: var(--subtle); }
+.arcade-invite { display: grid; gap: 10px; padding: 15px; justify-items: start; }
+.arcade-invite h3 { font-size: 1.62rem; }
+.arcade-invite label { width: 100%; }
+.drill-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); width: 100%; gap: 8px; }
+.arcade-settings { display: grid; padding: 13px; gap: 10px; }
+.arcade-settings label:has(input[type=checkbox]) { flex-direction: row; align-items: center; min-height: 44px; }
+.arcade-settings input[type=checkbox] { width: 21px; height: 21px; accent-color: var(--lime); }
+.arcade-settings input[type=range] { accent-color: var(--lime); }
+.resume-game { justify-self: start; }
+.truco-table, .drill { border: 1px solid #4c6958; border-radius: 14px; background: #16251e; overflow: hidden; box-shadow: 0 16px 58px #02080599; }
+.truco-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center; gap: 7px; background: #2a3423; padding: 7px 12px; color: #fff4d0; }
+.truco-score div { display: grid; justify-items: center; gap: 2px; font-size: .79rem; }
+.truco-score b { color: var(--lime); font: 700 2.3rem/.9 'Barlow Condensed'; animation: score-pop .35s ease-out; }
+.truco-score small { display: block; color: #ccd4b4; }
+@keyframes score-pop { 40% { scale: 1.17; } }
+.felt { position: relative; padding: 9px 11px 13px; border-block: 4px double #87916a; background: radial-gradient(ellipse at 50% 55%, #30624a, #214634 74%, #17392c); }
+.felt::before { content: ''; position: absolute; inset: 5%; border: 1px dashed #bdd6a746; border-radius: 50%; pointer-events: none; }
+.felt-rival { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rival-badge { display: inline-flex; align-items: center; gap: 6px; background: #0c211b; border: 1px solid #53795c; color: #d4edc7; font-size: .76rem; font-weight: 700; padding: 4px 8px; border-radius: 100px; }
+.rival-react { animation: score-pop .32s both; }
+.rival-cards { display: flex; justify-content: center; gap: 4px; min-height: 26px; }
+.rival-cards span { display: block; width: 24px; height: 32px; border-radius: 4px; border: 2px solid #e4dbaf; background: repeating-linear-gradient(45deg,#253f36 0 3px,#4a7164 3px 5px); animation: deal-in .35s backwards; }
+.speech { position: relative; margin: 6px auto; width: fit-content; color: #14251a; font-size: .8rem; font-weight: 800; background: #efe6bb; padding: 3px 8px; border-radius: 10px; }
+.felt-center { position: relative; display: flex; justify-content: center; gap: 10px; margin: 7px 0; min-height: 78px; }
+.felt-slot { display: grid; place-items: center; width: 56px; aspect-ratio: 100/145; border: 1px solid #b1ce9b66; border-radius: 6px; font-size: .74rem; color: #c1d9b8; }
+.felt-slot .table-card { animation: reveal-card .31s backwards; width: 100%; }
+.felt-slot.from-0 .table-card { --slide: 52px; }
+.felt-slot.from-1 .table-card { --slide: -48px; }
+.tricks { position: absolute; right: 4px; top: 12%; display: flex; flex-direction: column; gap: 3px; }
+.tricks span { width: 23px; height: 23px; border-radius: 50%; display: grid; place-items: center; background: #0c241baf; color: #ebf2cd; border: 1px solid #85a77971; }
+.player-cards { display: flex; gap: clamp(5px, 2vw, 12px); justify-content: center; align-items: end; min-height: 110px; }
+.player-cards button { background: transparent; padding: 0; width: clamp(66px, 22vw, 92px); border-radius: 8px; box-shadow: 0 5px 10px #07130bc6; animation: deal-in .33s backwards; transition: translate .16s, filter .16s; }
+.player-cards button:disabled { opacity: .83; }
+.player-cards button:not(:disabled):active { translate: 0 -12px; filter: brightness(1.2); }
+.spanish-face { display: block; width: 100%; }
+@keyframes deal-in { from { transform: translate(40px,-22px) rotate(12deg); opacity: .1; } }
+@keyframes reveal-card { from { transform: translateY(var(--slide, 25px)) rotateY(90deg) rotate(-18deg); opacity: .1; } }
+.truco-control { padding: 10px 12px 13px; display: grid; gap: 7px; }
+.truco-turn { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.truco-turn svg { color: var(--lime); }
+.truco-turn > span { margin-left: auto; font-size: .75rem; color: var(--subtle); }
+.truco-bids { display: flex; flex-wrap: wrap; gap: 6px; }
+.truco-bids button { flex: 1 0 auto; padding-inline: 9px; }
+.truco-won .truco-score { box-shadow: inset 0 -3px 0 var(--lime); animation: win-glow .65s ease-out; }
+@keyframes win-glow { 45% { background: #536a2e; } }
+.shot-goal .goal-net { animation: net-flex .56s .25s both; }
+.shot-save .keeper, .shot-goal .keeper { animation: keeper-dive .50s both; }
+.shot-wall .wall { animation: wall-impact .44s .18s both; }
+.shot-scene .ball { display: block; text-indent: -999px; overflow: hidden; background: radial-gradient(circle at 40% 32%, #ffffff 10%,#e2ecd9 55%,#87998a 88%); }
+.shot-scene .ball::before { content: ''; position: absolute; inset: 4px; background: #263b32; clip-path: polygon(50% 0, 100% 38%, 80% 100%, 20% 100%, 0 38%); }
+.shot-goal .ball, .shot-save .ball, .shot-wide .ball, .shot-wall .ball { animation: game-kick .45s forwards cubic-bezier(.13,.64,.34,1); }
+.shot-save { --shot-fall: 13%; }
+.shot-wide { --shot-fall: -23%; }
+.shot-wall { --shot-fall: 31%; }
+@keyframes game-kick {
+  48% { left: calc(50% + var(--curve) * 17%); top: 46%; transform: translate(-50%,-50%) scale(.82) rotate(270deg); }
+  to { left: calc(23% + var(--ball-x) * 27%); top: calc(17% + var(--ball-y) * 24% + var(--shot-fall,0%)); transform: translate(-50%,-50%) scale(.52) rotate(570deg); }
+}
+@keyframes net-flex { 45% { scale: 1.03 1.09; opacity: .62; } }
+@keyframes keeper-dive { 45% { transform: translate(-50%, -14px) rotate(-24deg); } to { transform: translate(-50%, 3px) rotate(-32deg); } }
+@keyframes wall-impact { 45% { transform: translate(-50%,-8px); } }
+.shot-particles { pointer-events: none; position: absolute; inset: 0; overflow: hidden; z-index: 2; }
+.shot-particles i { position: absolute; top: 37%; left: 51%; width: 5px; height: 5px; opacity: 0; border-radius: 50%; background: #c3fa55; }
+.shot-goal .shot-particles i { animation: game-spark .55s calc(.23s + var(--spark) * 14ms) both; --dx: calc((var(--spark) - 3.5) * 18px); }
+@keyframes game-spark { 15% { opacity: 1; } to { transform: translate(var(--dx), calc((var(--spark) - 5) * 12px)); opacity: 0; } }
+.reduced-fx *, .reduced-fx *::before, .reduced-fx *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: 0s !important; }
+.drill-meta { display: flex; align-items: center; justify-content: space-between; padding: 5px 15px 8px; }
+.drill-meta span { color: var(--lime); }
+.drill-timer { height: 5px; background: #324437; }
+.drill-timer i { background: var(--lime); display: block; height: 100%; }
+.drill-stage { position: relative; padding: 12px; }
+.drill-pitch, .keeper-zones { display: grid; gap: 4px; padding: 7px; border: 2px solid #adc99a; border-radius: 7px; background: repeating-linear-gradient(90deg, #2b5136 0 25%, #305f3d 25% 50%); }
+.drill-pitch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.drill-pitch button, .keeper-zones button { min-height: 51px; background: #213e3186; border: 1px solid #9cc99a55; border-radius: 5px; font-weight: 780; font-size: 1.2rem; color: #b8d8b2; }
+.drill-pitch button:disabled, .keeper-zones button:disabled { opacity: 1; }
+.drill-pitch button.lit, .drill-pitch button.picked { background: var(--lime); color: #182113; border-color: var(--lime); }
+.drill-pitch button.picked { background: #c1dec0; }
+.drill-pitch button.teammate { background: #406bd1; color: #fff; border-color: #7198f0; }
+.drill-pitch button.defender { background: #73393b; color: #ffdbda; }
+.keeper-zones { grid-template-columns: repeat(3, minmax(0,1fr)); background: repeating-linear-gradient(45deg,#1b392d 0 8px,#254639 8px 10px); }
+.keeper-zones button { min-height: min(22vw,100px); }
+.keeper-zones .incoming { background: #c4fa55; color: #172610; animation: keeper-shot .23s ease both; }
+.keeper-zones .feint { background: #885030; color: #ffe6bc; }
+@keyframes keeper-shot { 10% { scale: .88; } }
+.moved-answers { display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+.drill-feedback { padding: 0 14px 12px; min-height: 55px; color: #e9f5e2; }
+.precision { text-align: center; display: grid; gap: 13px; padding: 20px 4px 9px; }
+.precision-track { position: relative; height: 26px; background: #293a33; border: 1px solid #557166; border-radius: 6px; }
+.precision-track span { position: absolute; top: 0; bottom: 0; background: #6fac43; }
+.precision-track i { position: absolute; top: -3px; bottom: -3px; width: 5px; background: #fff; border-radius: 4px; transform: translateX(-50%); }
+.drill-finish { justify-items: center; text-align: center; }
+.drill-points { font: 700 4rem/1 'Barlow Condensed', sans-serif; color: var(--lime); animation: score-pop .4s ease-out; }
+.drill-points small { font-size: 1.7rem; color: #c0d7c6; }
+.career-page { animation: screen-in .22s ease-out; }
+@keyframes screen-in { from { opacity: .72; translate: 0 3px; } }
+.club-celebration { display: flex; align-items: center; gap: 11px; padding: 12px 14px; border: 1px solid #c7e469; border-radius: 9px; color: var(--lime); background: linear-gradient(110deg,#436028,#253e24); animation: win-glow .69s ease-out; }
+.club-celebration .icon-button { margin-left: auto; }
+.title-celebration { color: #ffe49a; border-color: #ceac63; background: linear-gradient(110deg,#53451f,#303820); }
+.drill-pitch button.route-trail { background: #497353; border: 2px dashed #bdeca2; }
+@media (prefers-reduced-motion: reduce) {
+  .truco-table *, .drill *, .career-page, .club-celebration { animation: none !important; transition: none !important; }
+}
+.truco-help summary { display: flex; align-items: center; min-height: 44px; color: #cedfcc; cursor: pointer; font-size: .8rem; font-weight: 730; }
+.truco-help summary::before { content: '▸'; display: inline-block; padding-right: 5px; }
+.truco-help[open] summary::before { content: '▾'; }
+.truco-help p { font-size: .82rem; padding-bottom: 7px; }

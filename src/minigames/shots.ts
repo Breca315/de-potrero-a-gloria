@@ -1,9 +1,9 @@
-import type { Chance } from '../engine/model'
+import type { Chance, ShotResult } from '../engine/model'
 import { clamp } from '../engine/simulation'
 
 export type ShotKind = Chance['kind']
 export type Zone = { x: number; y: number }
-export type ShotOutcome = 'goal' | 'save' | 'wide' | 'wall'
+export type ShotOutcome = ShotResult
 export const ZONES: Zone[] = Array.from({ length: 6 }, (_, index) => ({ x: index % 3, y: Math.floor(index / 3) }))
 export const zoneLabel = ({ x, y }: Zone) => ['Izquierda', 'Centro', 'Derecha'][x] + (y === 0 ? ' arriba' : ' abajo')
 export const meterValue = (elapsed: number) => 1 - Math.abs(elapsed % 2100 - 1050) / 1050

@@ -2,6 +2,8 @@
 
 Juego de gestión futbolística en español argentino. Fundá un club, elegí la táctica y llevá al plantel desde la Liga Barrial hasta el Mundial de Clubes. Cada temporada dura siete fechas. Podés jugar las ocasiones decisivas o resolverlas automáticamente.
 
+Encontrá truco argentino, memoria, reflejos y otros ejercicios en **Minijuegos**. Las reglas y las recompensas están en [Truco y minijuegos](docs/TRUCO_Y_MINIJUEGOS.md).
+
 ## Desarrollo web
 
 Requiere Node.js 22 y npm.

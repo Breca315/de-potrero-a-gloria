@@ -1,3 +1,4 @@
+import { drillTurns, isDrill, replayTruco } from './arcade'
 import { GameError } from './game'
 import { gameSchema, USER, type Game, type Result } from './model'
 
@@ -35,10 +36,21 @@ function validRoster(game: Game) {
   const owned = game.players.filter(p => p.loan === undefined)
   return roster.size === game.players.length && market.size === game.market.length &&
     owned.length >= 11 && owned.some(p => p.position === 'ARQ') &&
-    game.players.every(p => p.potential >= p.rating && (!p.loan || p.loan === game.season)) &&
+    game.players.every(p => p.potential >= p.rating && (!p.loan && !p.renewed || p.loan === game.season || p.renewed && p.loan === game.season + 1)) &&
     game.market.every(p => !roster.has(p.id) && p.potential >= p.rating && !p.loan) &&
     new Set(game.preferred).size === game.preferred.length && game.preferred.every(id => roster.has(id)) &&
     new Set(game.approached).size === game.approached.length && game.approached.every(id => market.has(id))
+}
+
+function validArcade(game: Game) {
+  const active = game.arcade?.active
+  if (!active) return true
+  if (active.offer && (active.offer.id !== active.id || game.arcade?.used.includes(active.offer.key))) return false
+  if (active.id === 'truco') {
+    if (active.rounds.length) return false
+    try { replayTruco(active); return true } catch { return false }
+  }
+  return isDrill(active.id) && !active.actions.length && active.rounds.length <= drillTurns(active.id)
 }
 
 function validAccounts(game: Game) {
@@ -69,7 +81,7 @@ export function decodeSave(json: string): Game {
   }
   const parsed = gameSchema.safeParse(data)
   if (!parsed.success) throw new GameError('El formato o la versión de esta partida no es compatible.')
-  if (!validLeague(parsed.data) || !validRoster(parsed.data) || !validAccounts(parsed.data)) {
+  if (!validLeague(parsed.data) || !validRoster(parsed.data) || !validAccounts(parsed.data) || !validArcade(parsed.data)) {
     throw new GameError('La partida contiene datos inconsistentes. El guardado actual sigue intacto.')
   }
   return parsed.data

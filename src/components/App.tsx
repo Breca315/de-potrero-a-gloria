@@ -3,9 +3,15 @@ import { App as NativeApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
-import { ArrowLeft, ArrowRight, ArrowRightLeft, Check, CircleDollarSign, House, Shirt, Shield, Trophy, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowRightLeft, Check, CircleDollarSign, Gamepad2, House, Shirt, Shield, Trophy, Upload, X } from 'lucide-react'
 import { TIERS } from '../data/league'
-import { playRound, resolveChance } from '../engine/game'
+import { playRound, resolveChance, saveChanceShot } from '../engine/game'
+import { changeSession, dismissOffer, drillScore, finishSession, isDrill, offers, replayTruco, savePracticeRecord, startSession } from '../engine/arcade'
+import type { ArcadeId, ArcadeResult, Offer, Session } from '../engine/arcadeModel'
+import { cue, applyVisualSettings } from '../minigames/feedback'
+import { DrillArena } from '../minigames/DrillArena'
+import { TrucoTable } from '../minigames/truco/TrucoTable'
+import { ArcadeHub, InviteCard, type PracticeConfig } from './Arcade'
 import { USER, type Game } from '../engine/model'
 import { decodeSave, encodeSave, persist, restore, SAVE_LIMIT } from '../engine/save'
 import { Strike } from '../minigames/Strike'
@@ -18,10 +24,10 @@ import { Brand, Crest, money, Section } from './shared'
 const pages = [
   { id: 'home', label: 'Inicio', icon: House }, { id: 'roster', label: 'Plantel', icon: Shirt },
   { id: 'market', label: 'Mercado', icon: ArrowRightLeft }, { id: 'competition', label: 'Competición', icon: Trophy },
-  { id: 'club', label: 'Club', icon: Shield },
+  { id: 'club', label: 'Club', icon: Shield }, { id: 'games', label: 'Minijuegos', icon: Gamepad2 },
 ] as const
 type Page = typeof pages[number]['id']
-type Overlay = 'match' | 'summary' | ShotKind | null
+type Overlay = 'arcade' | 'abandon' | 'match' | 'summary' | ShotKind | null
 
 function initial() {
   try {
@@ -35,6 +41,7 @@ export function App() {
   const [loaded] = useState(initial)
   const [game, setGame] = useState(loaded.game)
   const latest = useRef(game)
+  const [celebration, setCelebration] = useState<Game['history'][number]>()
   const [page, setPage] = useState<Page>('home')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [practicing, setPracticing] = useState(false)
@@ -66,7 +73,16 @@ export function App() {
   function update(mutation: (current: Game) => Game, success?: string) {
     if (!latest.current) return false
     try {
-      if (!commit(mutation(latest.current))) return false
+      const previous = latest.current
+      const next = mutation(previous)
+      if (!commit(next)) return false
+      if (next.history.length > previous.history.length) {
+        const result = next.history.at(-1)
+        if (result?.trophy || result?.promoted) {
+          setCelebration(result)
+          cue('reward')
+        }
+      }
       if (success) message(success)
       return true
     } catch (error) {
@@ -93,6 +109,7 @@ export function App() {
   }
 
   useEffect(() => {
+    applyVisualSettings()
     const visibility = () => setBackgrounded(document.hidden)
     const keyboard = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) back.current()
@@ -135,6 +152,29 @@ export function App() {
     if (update(g => resolveChance(g, goal))) setOverlay('summary')
   }
 
+  function begin(id: ArcadeId, config?: PracticeConfig & { key?: string }) {
+    cue('tap')
+    if (id === 'penalty' || id === 'freeKick') {
+      setPracticing(true)
+      setOverlay(id)
+      return
+    }
+    if (update(g => startSession(g, id, Math.random() * 0x100000000, Date.now(), config))) setOverlay('arcade')
+  }
+
+  const accept = (offer: Offer) => begin(offer.id, { key: offer.key })
+
+  function conclude(session: Session, result: ArcadeResult) {
+    if (!latest.current?.arcade?.active) return
+    if (update(g => finishSession(g, session, result))) {
+      setOverlay(null)
+      if (result.outcome !== 'skip') cue(result.outcome === 'success' ? 'reward' : 'miss')
+      message(result.outcome === 'skip' ? 'Sesión cerrada.' : result.outcome === 'success' ?
+        session.offer ? '¡Desafío superado! Se aplicó la recompensa.' : '¡Práctica completada!' :
+        'Partida terminada. Podés volver a practicar.')
+    }
+  }
+
   async function exportGame() {
     if (!latest.current) return
     try {
@@ -170,6 +210,10 @@ export function App() {
 
   const importControl = <button className="button secondary" onClick={() => file.current?.click()}><Upload size={18} /> Importar partida</button>
   const displayedMatch = game && (overlay === 'match' ? game.pending?.game : game.results.at(-1))?.find(f => f.home === USER || f.away === USER)
+  const available = game ? offers(game) : []
+  const session = game?.arcade?.active
+  const invite = <InviteCard offers={available} active={session} onAccept={accept}
+    onSkip={offer => update(g => dismissOffer(g, offer.key))} onResume={() => setOverlay('arcade')} />
   const [isStrike, isMatch] = [overlay === 'penalty' || overlay === 'freeKick', overlay === 'match' || overlay === 'summary']
 
   return <>
@@ -186,12 +230,18 @@ export function App() {
         <header className="topbar"><Brand /><div className="top-title">MODO CARRERA <span>/</span> {pages.find(p => p.id === page)?.label}</div>
           <div className="budget" title="Presupuesto"><CircleDollarSign size={19} /><strong>$ {money(game.funds)}</strong></div>
         </header>
-        <main className="content" ref={content}>
-          {page === 'home' && <Home game={game} update={update} onPlay={startRound} onLeague={() => navigate('competition')} onPractice={kind => { setPracticing(true); setOverlay(kind) }} />}
+        <main key={page} className="content career-page" ref={content}>
+          {celebration && <section className={'club-celebration ' + (celebration.trophy ? 'title-celebration' : 'promotion-celebration')} role="status">
+            <Trophy size={27} /><div><h2>{celebration.trophy ? '¡Campeones!' : '¡Ascendiste!'}</h2>
+              <p>{TIERS[celebration.tier]} · {celebration.points} pts{celebration.trophy && celebration.promoted ? ' · Ascenso conseguido' : ''}</p></div>
+            <button className="icon-button" aria-label="Cerrar celebración" onClick={() => setCelebration(undefined)}><X size={19} /></button>
+          </section>}
+          {page === 'home' && <Home challenges={invite} game={game} update={update} onPlay={startRound} onLeague={() => navigate('competition')} onPractice={kind => { setPracticing(true); setOverlay(kind) }} />}
           {page === 'roster' && <Roster game={game} update={update} />}
-          {page === 'market' && <Market game={game} update={update} notice={message} />}
+          {page === 'market' && <Market game={game} update={update} notice={message} offer={available.find(offer => offer.reward === 'transfer')} onOffer={accept} />}
           {page === 'competition' && <Competition game={game} update={update} onPlay={startRound} />}
-          {page === 'club' && <Club game={game} update={update} onExport={exportGame} importControl={importControl} />}
+          {page === 'club' && <><Club game={game} update={update} onExport={exportGame} importControl={importControl} />{invite}</>}
+          {page === 'games' && <>{invite}<ArcadeHub game={game} onStart={begin} onAbandon={() => setOverlay('abandon')} /></>}
         </main>
       </div>
     </div> : <Welcome onCreate={g => { if (commit(g)) message('¡Tu club ya está en la liga!') }} importControl={importControl} />}
@@ -200,9 +250,25 @@ export function App() {
       {!problem && <Check size={20} />}<span>{notice}</span><button className="icon-button" aria-label="Cerrar aviso" onClick={() => setNotice('')}><X size={18} /></button>
     </div>}
     {game && overlay && <div className="overlay">
-      <div className="overlay-body" ref={overlayView} tabIndex={-1} role="dialog" aria-modal="true" aria-label={isStrike ? 'Minijuego' : 'Partido'}>
+      <div className="overlay-body" ref={overlayView} tabIndex={-1} role="dialog" aria-modal="true" aria-label={isStrike || overlay === 'arcade' || overlay === 'abandon' ? 'Minijuego' : 'Partido'}>
+        {overlay === 'arcade' && session?.id === 'truco' && <TrucoTable session={session} backgrounded={backgrounded}
+          onAction={action => update(g => changeSession(g, session, { action }))} onExit={() => setOverlay(null)}
+          onFinish={() => conclude(session, {
+            score: 0, duration: Math.max(0, Math.min(86_400_000, Date.now() - session.started)), outcome: replayTruco(session).winner === 0 ? 'success' : 'miss',
+          })} />}
+        {overlay === 'arcade' && session && isDrill(session.id) && <DrillArena id={session.id} session={session} backgrounded={backgrounded}
+          onAttempt={(score, reaction) => update(g => changeSession(g, session, { score, reaction }))} onExit={() => setOverlay(null)}
+          onFinish={() => conclude(session, { score: drillScore(session.rounds),
+            duration: Math.max(0, Math.min(86_400_000, Date.now() - session.started)),
+            outcome: drillScore(session.rounds) >= 65 ? 'success' : 'miss' })} />}
+        {overlay === 'abandon' && session && <Section title="Abandonar minijuego"><div className="event-card">
+          <p>El progreso de esta sesión se pierde. Si era un desafío, podés seguir la carrera en las condiciones habituales.</p>
+          <div className="button-group"><button className="button secondary" onClick={() => setOverlay(null)}>Volver</button>
+            <button className="button primary" onClick={() => conclude(session, { score: 0, duration: 0, outcome: 'skip' })}>Abandonar</button></div>
+        </div></Section>}
         {(overlay === 'penalty' || overlay === 'freeKick') && <Strike key={overlay} kind={overlay} chance={practicing ? undefined : game.pending ?? undefined} onResolve={!practicing && game.pending ? resolve : undefined}
-          onClose={() => setOverlay(!practicing && game.pending ? 'match' : null)} backgrounded={backgrounded} />}
+          onClose={() => setOverlay(!practicing && game.pending ? 'match' : null)} backgrounded={backgrounded} onRecord={result => update(g => savePracticeRecord(g, overlay, result))}
+          onShoot={!practicing && game.pending ? shot => update(g => saveChanceShot(g, shot)) : undefined} />}
         {isMatch && displayedMatch && <Section title={overlay === 'match' ? 'Ocasión decisiva' : 'Final del partido'} icon={<Trophy size={22} />}
           action={<button className="icon-button" aria-label="Cerrar partido" onClick={() => setOverlay(null)}><X size={21} /></button>}>
           <MatchTeams game={game} fixture={displayedMatch} score={displayedMatch} />
@@ -210,8 +276,8 @@ export function App() {
             {game.pending && overlay === 'match' ? <>
               <p>Minuto {game.pending.minute}′ · {game.pending.kind === 'penalty' ? 'Penal' : 'Tiro libre'} para {game.profile.name}.</p>
               <div className="button-group">
-                <button className="button primary" onClick={() => setOverlay(game.pending!.kind)}>Jugar la ocasión <ArrowRight size={19} /></button>
-                <button className="button secondary" onClick={() => resolve('auto')}>Resolver automáticamente</button>
+                <button className="button primary" onClick={() => setOverlay(game.pending!.kind)}>{game.pending.shot ? 'Ver resultado del tiro' : 'Jugar la ocasión'} <ArrowRight size={19} /></button>
+                {!game.pending.shot && <button className="button secondary" onClick={() => resolve('auto')}>Resolver automáticamente</button>}
               </div>
             </> : <>
               <p>Fecha {game.round} completa. Ya se actualizaron los cuatro resultados y la tabla.</p>

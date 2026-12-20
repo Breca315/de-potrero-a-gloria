@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { arcadeSchema } from './arcadeModel'
 import { OBJECTIVES, POSITIONS, SHIELDS, STYLES, TIERS } from '../data/league'
 
 const integer = (min = 0, max = Number.MAX_SAFE_INTEGER) => z.number().int().min(min).max(max)
@@ -11,17 +12,20 @@ export const profileSchema = z.object({
 })
 export const playerSchema = z.object({
   id, name: text(60), position: z.enum(POSITIONS), age: integer(16, 60), rating: integer(1, 99),
-  potential: integer(1, 99), morale: rating, value: integer(1), loan: integer(1).optional(),
+  potential: integer(1, 99), morale: rating, value: integer(1), loan: integer(1).optional(), renewed: z.literal(true).optional(),
 })
 const clubSchema = z.object({ id, name: text(32), color, rating: integer(1, 99) })
 const fixture = z.object({ home: id, away: id })
 const result = fixture.extend({ homeGoals: integer(0, 29), awayGoals: integer(0, 29) })
 const roundResults = z.array(result).length(4)
+const shotResult = z.enum(['goal', 'save', 'wide', 'wall'])
+export type ShotResult = z.infer<typeof shotResult>
 const chance = z.object({
+  shot: shotResult.optional(),
   kind: z.enum(['penalty', 'freeKick']), game: roundResults, atHome: z.boolean(), difficulty: integer(1, 5), minute: integer(60, 89),
 })
 export const gameSchema = z.object({
-  version: z.literal(1), seed: integer(0, 0xffffffff), profile: profileSchema,
+  version: z.literal(1), arcade: arcadeSchema.optional(), seed: integer(0, 0xffffffff), profile: profileSchema,
   season: integer(1), tier: integer(0, TIERS.length - 1), round: integer(0, 7), funds: integer(),
   morale: rating, board: rating, fans: rating, prestige: rating,
   objective: z.enum(OBJECTIVES), staff: z.enum(['Barrio', 'Formador', 'Analista']), shape: z.enum(['4-4-2', '4-3-3', '3-5-2', '5-3-2']), style: z.enum(STYLES),

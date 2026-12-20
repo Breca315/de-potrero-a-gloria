@@ -1,5 +1,5 @@
 import { FACILITIES, FAMILY, GIVEN, LEAGUE_CLUBS, OBJECTIVES, POSITIONS, STAFF, TIERS } from '../data/league'
-import { profileSchema, USER, type Facility, type Game, type Player, type Position, type Profile } from './model'
+import { profileSchema, USER, type Facility, type Game, type Player, type Position, type Profile, type ShotResult } from './model'
 import { calendar, clamp, playFixture, randomFor, roll, table, type Random } from './simulation'
 
 export class GameError extends Error {}
@@ -89,26 +89,30 @@ export function changeStaff(game: Game, staff: Game['staff']) {
   return next
 }
 
-export const facilityCost = (game: Game, facility: Facility) => FACILITIES[facility].base * game.facilities[facility]
+export const facilityCost = (game: Game, facility: Facility) =>
+  Math.ceil(FACILITIES[facility].base * game.facilities[facility] * (game.arcade?.facility === facility ? .9 : 1))
 export function upgrade(game: Game, facility: Facility) {
   beforeMatch(game)
   if (game.facilities[facility] >= 5) throw new GameError('Llegaste al nivel máximo.')
   const next = structuredClone(game)
   transaction(next, 'Mejora · ' + FACILITIES[facility].name, -facilityCost(game, facility))
   next.facilities[facility]++
+  if (next.arcade?.facility === facility) delete next.arcade.facility
   return next
 }
 
 export const OFFERS = { 80: 0.40, 90: 0.73, 100: 1 } as const
 export const salePrice = (player: Player) => Math.floor(player.value * 0.76)
 export const offerPrice = (player: Player, percent: number) => Math.ceil(player.value * percent / 100)
+export const transferPrice = (game: Game, player: Player, offer: keyof typeof OFFERS | 'loan') =>
+  offerPrice(player, offer === 'loan' ? 30 : offer === 100 && game.arcade?.transfer === player.id ? 85 : offer)
 export function sign(game: Game, id: string, offer: keyof typeof OFFERS | 'loan', injected?: Random) {
   beforeMatch(game)
   const target = game.market.find(p => p.id === id)
   if (!target) throw new GameError('El jugador ya no está disponible.')
   if (game.players.length >= 30) throw new GameError('El plantel admite hasta 30 jugadores.')
   if (offer !== 'loan' && offer !== 100 && game.approached.includes(id)) throw new GameError('Ya negociaste con este club. Podés pagar el precio completo o pedir un préstamo.')
-  const price = offerPrice(target, offer === 'loan' ? 30 : offer)
+  const price = transferPrice(game, target, offer)
   if (price > game.funds) throw new GameError('No te alcanza el presupuesto para esta operación.')
   const next = structuredClone(game)
   const accepted = offer === 'loan' || randomFor(next, injected)() < OFFERS[offer]
@@ -119,6 +123,7 @@ export function sign(game: Game, id: string, offer: keyof typeof OFFERS | 'loan'
   transaction(next, (offer === 'loan' ? 'Préstamo · ' : 'Fichaje · ') + target.name, -price)
   next.players.push({ ...target, loan: offer === 'loan' ? game.season : undefined })
   next.market = next.market.filter(p => p.id !== id)
+  if (next.arcade?.transfer === id) delete next.arcade.transfer
   next.approached = next.approached.filter(playerId => playerId !== id)
   return { game: next, message: target.name + ' se sumó al plantel.' }
 }
@@ -184,6 +189,12 @@ export function playRound(game: Game, injected?: Random) {
   const next = structuredClone(game)
   const rng = randomFor(next, injected)
   const results = next.schedule[next.round].map(fixture => playFixture(next, fixture, rng))
+  if (next.arcade) {
+    delete next.arcade.boost
+    delete next.arcade.transfer
+    delete next.arcade.facility
+    if (next.arcade.active?.offer) delete next.arcade.active
+  }
   const match = matchOf(results)
   if (next.round === 0 || rng() < 0.5) {
     const rival = next.opponents.find(team => team.id === (match.home === USER ? match.away : match.home))!
@@ -197,12 +208,19 @@ export function playRound(game: Game, injected?: Random) {
   return finishRound(next, results, rng)
 }
 
+export function saveChanceShot(game: Game, shot: ShotResult): Game {
+  if (!game.pending) throw new GameError('Esta jugada ya se resolvió.')
+  if (game.pending.shot) throw new GameError('El resultado de este tiro ya está guardado.')
+  return { ...game, pending: { ...game.pending, shot } }
+}
+
 export function resolveChance(game: Game, goal: boolean | 'auto', injected?: Random) {
   if (!game.pending) throw new GameError('Esta jugada ya se resolvió.')
   const next = structuredClone(game)
   const chance = next.pending!
   const rng = randomFor(next, injected)
-  const scored = goal === 'auto' ? rng() < (chance.kind === 'penalty' ? 0.81 : 0.42) - chance.difficulty * 0.055 : goal
+  const scored = chance.shot ? chance.shot === 'goal' :
+    goal === 'auto' ? rng() < (chance.kind === 'penalty' ? 0.81 : 0.42) - chance.difficulty * 0.055 : goal
   if (scored) {
     const match = matchOf(chance.game)
     if (chance.atHome) match.homeGoals++
@@ -231,7 +249,7 @@ export function closeSeason(game: Game, injected?: Random) {
   next.morale = Math.round(next.morale)
   next.board = clamp(next.board + (reached ? 9 : -7))
   next.prestige = clamp(next.prestige + (promoted ? 15 : place === 1 ? 12 : 3))
-  next.players = next.players.filter(p => !p.loan).map(p => {
+  next.players = next.players.filter(p => !p.loan || p.loan >= next.season).map(p => {
     const growth = p.age <= 25 ? roll(rng, 1, 3) + Math.floor(next.facilities.entrenamiento / 2) + Number(next.staff === 'Formador') :
       p.age >= 33 ? -roll(rng, 1, 2) : roll(rng, 0, 1)
     const rating = clamp(p.rating + growth, 35, p.potential)

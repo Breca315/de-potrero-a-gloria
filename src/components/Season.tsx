@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ArrowRight, CalendarDays, CircleDollarSign, Flag, Goal, Heart, Play, Shield, Sparkles, Target, Trophy, Users } from 'lucide-react'
 import { OBJECTIVES, TIERS } from '../data/league'
 import { closeSeason, decideEvent, setTactics } from '../engine/game'
@@ -65,8 +66,8 @@ export function NextMatch({ game, onPlay, update }: { game: Game; onPlay: () => 
   </Section>
 }
 
-export function Home({ game, update, onPlay, onLeague, onPractice }: {
-  game: Game; update: Update; onPlay: () => void; onLeague: () => void; onPractice: (kind: 'penalty' | 'freeKick') => void
+export function Home({ game, update, onPlay, onLeague, onPractice, challenges }: {
+  game: Game; update: Update; onPlay: () => void; onLeague: () => void; onPractice: (kind: 'penalty' | 'freeKick') => void; challenges?: ReactNode
 }) {
   const pos = table(game).findIndex(row => row.id === USER) + 1
   const standings = game.round ? '#' + pos : '—'
@@ -93,6 +94,7 @@ export function Home({ game, update, onPlay, onLeague, onPractice }: {
     <div className="columns">
       <div className="stack">
         <NextMatch game={game} onPlay={onPlay} update={update} />
+        {challenges}
         <Section title="Objetivo de temporada" icon={<Target size={20} />}>
           <div className="event-card"><p>La directiva está al <strong>{game.board}%</strong>. Cumplir el objetivo suma un premio al cierre.</p>
             <div className="segmented">

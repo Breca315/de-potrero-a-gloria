@@ -1,7 +1,8 @@
+import type { Offer } from '../engine/arcadeModel'
 import { useState } from 'react'
 import { ArrowRightLeft, BadgeDollarSign, ClipboardList, Search, Shirt } from 'lucide-react'
 import { POSITIONS, SHAPES, STYLES } from '../data/league'
-import { canSell, OFFERS, offerPrice, salePrice, sell, setTactics, sign } from '../engine/game'
+import { canSell, OFFERS, offerPrice, transferPrice, salePrice, sell, setTactics, sign } from '../engine/game'
 import type { Game, Player, Position } from '../engine/model'
 import { lineup, strengths } from '../engine/simulation'
 import type { Update } from './Club'
@@ -54,7 +55,7 @@ export function Roster({ game, update }: { game: Game; update: Update }) {
   </>
 }
 
-export function Market({ game, update, notice }: { game: Game; update: Update; notice: (message: string) => void }) {
+export function Market({ game, update, notice, offer, onOffer }: { game: Game; update: Update; notice: (message: string) => void; offer?: Offer; onOffer: (offer: Offer) => void }) {
   const [position, setPosition] = useState<Position | ''>('')
   const [selected, setSelected] = useState<string | null>(null)
   const active = game.market.find(p => p.id === selected)
@@ -81,11 +82,15 @@ export function Market({ game, update, notice }: { game: Game; update: Update; n
     </Section>
     {active && <Dialog title={'Negociar por ' + active.name} onDismiss={() => setSelected(null)}>
       <p>{game.approached.includes(active.id) ? 'Rechazaron tu oferta anterior. Queda disponible pagar el precio completo o pedir un préstamo.' : 'Si rechazan la oferta, conservás el dinero.'}</p>
+      {offer?.subject === active.id && !game.arcade?.active && <button className="button primary" onClick={() => {
+        setSelected(null)
+        onOffer(offer)
+      }}>Jugar por 15% de descuento</button>}
       <div className="offer-list">{([80, 90, 100] as const).map(percent => <button key={percent} className="button secondary"
-        disabled={game.funds < offerPrice(active, percent) || (percent !== 100 && game.approached.includes(active.id))}
-        onClick={() => bid(active, percent)}><span>{percent}% · $ {money(offerPrice(active, percent))}</span><b>{Math.round(OFFERS[percent] * 100)}% de aceptación</b></button>)}
-        <button className="button secondary" disabled={game.funds < offerPrice(active, 30)} onClick={() => bid(active, 'loan')}>
-          <span>Préstamo · $ {money(offerPrice(active, 30))}</span><b>Hasta fin de temporada</b></button>
+        disabled={game.funds < transferPrice(game, active, percent) || (percent !== 100 && game.approached.includes(active.id))}
+        onClick={() => bid(active, percent)}><span>{percent === 100 && game.arcade?.transfer === active.id ? '−15% por el truco' : percent + '%'} · $ {money(transferPrice(game, active, percent))}</span><b>{Math.round(OFFERS[percent] * 100)}% de aceptación</b></button>)}
+        <button className="button secondary" disabled={game.funds < transferPrice(game, active, 'loan')} onClick={() => bid(active, 'loan')}>
+          <span>Préstamo · $ {money(transferPrice(game, active, 'loan'))}</span><b>Hasta fin de temporada</b></button>
       </div>
       <button className="button text" onClick={() => setSelected(null)}>Cerrar negociación</button>
     </Dialog>}
