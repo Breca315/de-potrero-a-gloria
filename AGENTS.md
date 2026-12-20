@@ -8,3 +8,5 @@ Juego web de gestión futbolística, regalo para un niño de 11 años. Leer docs
 - Interfaz español argentino, táctil y teclado, accesible, sin scroll horizontal en móvil. No depender de hover.
 - No publicar datos personales, secretos ni desplegar sin autorización. Trabajar en rama de tarea y preparar PR revisable.
 - Usar npm y conservar lockfile. Documentar comandos en README.
+
+- Entregable final obligatorio: APK Android offline mediante Capacitor. Leer docs/ANDROID.md e implementar sus requisitos, incluyendo workflow manual de compilación y artefacto APK. Mantener versión web para pruebas.
