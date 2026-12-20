@@ -44,14 +44,15 @@ export function LeagueTable({ game, compact = false }: { game: Game; compact?: b
   </table>
 }
 
-export function EventCard({ game, update }: { game: Game; update: Update }) {
+export function EventCard({ game, update, onTruco }: { game: Game; update: Update; onTruco: () => void }) {
   if (!game.event) return null
   const barrio = game.event === 'barrio'
   return <Section title={barrio ? 'El barrio quiere alentar' : 'Charla de vestuario'} icon={<Sparkles size={20} />}>
     <div className="event-card"><p>{barrio ? 'Los hinchas pidieron ver el próximo entrenamiento.' : 'El plantel quiere una charla durante el próximo entrenamiento.'}</p>
       <div className="button-group">
         <button className="button primary" disabled={barrio && game.funds < 400}
-          onClick={() => update(g => decideEvent(g, true))}>{barrio ? 'Abrir · $ 400, +10 hinchas, +5 moral' : 'Dar la charla · +8 moral individual, −3 directiva'}</button>
+          onClick={game.legacyEventTarget ? onTruco : () => update(g => decideEvent(g, true))}>{game.legacyEventTarget ? 'Definir con truco' : barrio ? 'Abrir · $ 400, +10 hinchas, +5 moral' : 'Dar la charla · +8 moral individual, −3 directiva'}</button>
+        {game.legacyEventTarget && <button className="button secondary" onClick={() => update(g => decideEvent(g, true, 'auto'))}>Automatizar decisión</button>}
         <button className="button secondary" onClick={() => update(g => decideEvent(g, false))}>
           {barrio ? 'Entrenar a puertas cerradas' : 'Entrenar normalmente · +4 directiva'}</button>
       </div>
@@ -79,8 +80,8 @@ export function NextMatch({ game, onPlay, update }: { game: Game; onPlay: () => 
   </Section>
 }
 
-export function Home({ game, update, onPlay, onLeague, onPractice, challenges }: {
-  game: Game; update: Update; onPlay: () => void; onLeague: () => void; onPractice: (kind: 'penalty' | 'freeKick') => void; challenges?: ReactNode
+export function Home({ game, update, onPlay, onLeague, onPractice, challenges, onTruco }: {
+  game: Game; update: Update; onPlay: () => void; onLeague: () => void; onPractice: (kind: 'penalty' | 'freeKick') => void; challenges?: ReactNode; onTruco: () => void
 }) {
   const pos = table(game).findIndex(row => row.id === USER) + 1
   const standings = game.round ? '#' + pos : '—'
@@ -103,7 +104,7 @@ export function Home({ game, update, onPlay, onLeague, onPractice, challenges }:
     <div className="stat-grid">{stats.map(({ label, value, icon: Icon }) => <div className="stat" key={label}>
       <Icon size={18} /><div><span>{label}</span><strong>{value}</strong></div>
     </div>)}</div>
-    <EventCard game={game} update={update} />
+    <EventCard game={game} update={update} onTruco={onTruco} />
     <div className="columns">
       <div className="stack">
         <NextMatch game={game} onPlay={onPlay} update={update} />
@@ -134,7 +135,7 @@ export function Home({ game, update, onPlay, onLeague, onPractice, challenges }:
   </>
 }
 
-export function Competition({ game, update, onPlay }: { game: Game; update: Update; onPlay: () => void }) {
+export function Competition({ game, update, onPlay, onTruco }: { game: Game; update: Update; onPlay: () => void; onTruco: () => void }) {
   const stats = playerStats(game)
   const latest = game.results.at(-1)
   const recent = game.positions ?? []
@@ -143,7 +144,7 @@ export function Competition({ game, update, onPlay }: { game: Game; update: Upda
       game.journey ? 'Veinte clubes. Peleá por el título mundial y evitá los últimos dos puestos.' : 'Estás en el nivel más alto. Peleá por el título mundial.' :
       (game.journey ? 'Veinte clubes, diecinueve fechas. Los primeros dos ascienden.' +
         (game.tier > 0 ? ' Los últimos dos descienden.' : '') : 'Ocho clubes, siete fechas. Los primeros dos ascienden.')} />
-    <EventCard game={game} update={update} />
+    <EventCard game={game} update={update} onTruco={onTruco} />
     <div className="columns"><div className="stack">
       <NextMatch game={game} update={update} onPlay={onPlay} />
       {latest && <Section title="Última fecha" icon={<Flag size={20} />}>

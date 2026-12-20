@@ -1,3 +1,6 @@
+import type { Update } from './Club'
+import { gameplayOf } from '../engine/gameplay'
+import { TrucoPoints, trucoDuration } from './GameplaySettings'
 import { ArrowRight, Dumbbell, Gamepad2, Sparkles, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { difficulty } from '../engine/arcade'
@@ -10,14 +13,14 @@ import { Heading, Section } from './shared'
 
 export type PracticeConfig = { target?: Session['target']; personality?: Session['personality']; level?: number }
 
-export function InviteCard({ offers, active, onAccept, onSkip, onResume }: {
-  offers: Offer[]; active?: Session; onAccept: (offer: Offer) => void; onSkip: (offer: Offer) => void; onResume: () => void
+export function InviteCard({ offers, active, onAccept, onSkip, onResume, careerPoints = 6 }: {
+  offers: Offer[]; active?: Session; careerPoints?: Session['target']; onAccept: (offer: Offer) => void; onSkip: (offer: Offer) => void; onResume: () => void
 }) {
   return <>
     {active && <button className="button primary resume-game" onClick={onResume}>Continuar · {GAMES[active.id].title}<ArrowRight size={18} /></button>}
     {offers.length > 0 && <Section title="Desafíos del club" icon={<Sparkles size={20} />}>
       {offers.map(offer => <article className="arcade-invite" key={offer.key}>
-        <span className="tag">{GAMES[offer.id].title} · Nivel {offer.difficulty}</span>
+        <span className="tag">{GAMES[offer.id].title} · {offer.id === 'truco' ? trucoDuration(careerPoints) : 'Nivel ' + offer.difficulty}</span>
         <h3>{offer.title}</h3><p>{offer.text}</p>
         <div className="button-group"><button className="button primary" disabled={!!active} onClick={() => onAccept(offer)}>Aceptar desafío</button>
           <button className="button secondary" disabled={active?.offer?.key === offer.key} onClick={() => onSkip(offer)}>Seguir sin jugar</button>
@@ -29,11 +32,11 @@ export function InviteCard({ offers, active, onAccept, onSkip, onResume }: {
 
 const icons = ['♦', '◇', '✦', '➜', '◈', '◎', '⚽', '◒']
 
-export function ArcadeHub({ game, onStart, onAbandon }: {
-  game: Game; onStart: (id: ArcadeId, config: PracticeConfig) => void; onAbandon: () => void
+export function ArcadeHub({ game, update, onStart, onAbandon }: {
+  game: Game; update: Update; onStart: (id: ArcadeId, config: PracticeConfig) => void; onAbandon: () => void
 }) {
   const [id, setId] = useState<ArcadeId>('truco')
-  const [target, setTarget] = useState<Session['target']>(6)
+  const target = gameplayOf(game).practicePoints
   const [personality, setPersonality] = useState<Session['personality']>('Calculador')
   const [level, setLevel] = useState(1)
   const [settings, setSettings] = useFeedbackSettings()
@@ -48,9 +51,8 @@ export function ArcadeHub({ game, onStart, onAbandon }: {
       <div className="arcade-invite">
         <h3>{GAMES[id].title}</h3><p>{GAMES[id].tip}</p>
         {id === 'truco' ? <div className="drill-options">
-          <label>Partida<select aria-label="Modalidad de truco" value={target} onChange={e => setTarget(Number(e.target.value) as Session['target'])}>
-            <option value={6}>Rápida · 6 puntos</option><option value={15}>Clásica · 15 puntos</option><option value={30}>Clásica · 30 puntos</option>
-          </select></label>
+          <TrucoPoints label="Modalidad de truco" value={target}
+            onChange={practicePoints => update(g => ({ ...g, gameplay: { ...gameplayOf(g), practicePoints } }))} />
           <label>Rival<select aria-label="Rival" value={personality} onChange={e => setPersonality(e.target.value as Session['personality'])}>
             {PERSONALITIES.map(name => <option key={name}>{name}</option>)}
           </select></label>

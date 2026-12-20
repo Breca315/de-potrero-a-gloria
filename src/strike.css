@@ -1,0 +1,50 @@
+.varied-meter { background: #713c42; }
+.varied-meter span { position: absolute; inset-block: 0; }
+.varied-meter .shot-yellow { left: var(--yellow-start); width: var(--yellow-size); background: #d6a94b; }
+.varied-meter .shot-green { left: var(--green-start); width: var(--green-size); background: #b5ef5a; box-shadow: inset 0 0 0 1px #d5ff9c; }
+.shot-pressure { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.shot-pressure > span:last-child { font-size: .82rem; }
+.shot-scene .ball { display: block; background: radial-gradient(circle at 40% 32%, #fff 10%, #e2ecd9 55%, #87998a 88%); }
+.shot-scene .ball::before { content: ''; position: absolute; inset: 5px; background: #263b32; clip-path: polygon(50% 0, 100% 38%, 80% 100%, 20% 100%, 0 38%); }
+.shot-scene .keeper { transition: none; }
+.shooter { position: absolute; z-index: 2; top: 66%; left: calc(41% + var(--aim-lane)); width: 39px; height: 62px; filter: drop-shadow(0 3px 3px #112519a0); pointer-events: none; }
+.shot-scene[data-outcome] .shooter { animation: strike-run .32s both; }
+.contact-flash { position: absolute; opacity: 0; top: 78%; left: 50%; width: 29px; height: 29px; border: 2px solid #e2ffaf; border-radius: 50%; pointer-events: none; }
+.shot-scene[data-outcome] .contact-flash { animation: strike-contact .22s .16s both; }
+.shot-scene[data-outcome] .ball { animation: strike-flight .59s both; }
+.shot-scene[data-outcome] .keeper { animation: keeper-reach .37s .18s both; }
+.shot-save .keeper { animation-name: keeper-catch; }
+.shot-woodwork .ball, .shot-wall .ball { animation-name: strike-rebound; animation-duration: .78s; }
+.shot-scene .wall { width: 18%; justify-content: center; }
+.shot-scene .wall > i { flex: 1; max-width: 23px; }
+.shot-wall .wall { animation: wall-impact .24s .56s both; }
+.shot-goal .goal-net { animation: net-impact .42s .59s both; }
+.shot-particles { position: absolute; z-index: 4; top: var(--target-y); left: var(--target-x); pointer-events: none; }
+.shot-particles i { position: absolute; width: 5px; height: 5px; border-radius: 50%; opacity: 0; background: #e0ff9c; --dx: calc((var(--spark) - 3.5) * 18px); }
+.shot-goal .shot-particles i, .shot-woodwork .shot-particles i { animation: strike-spark .42s calc(.59s + var(--spark) * 8ms) both; }
+.shot-woodwork .shot-particles i { background: #fff; }
+@keyframes strike-run { 0% { translate: -10px 12px; rotate: -13deg; } 56% { translate: 11px -4px; rotate: 14deg; } to { translate: 11px -3px; rotate: 4deg; } }
+@keyframes strike-contact { 16% { opacity: .95; } to { opacity: 0; scale: 1.7; } }
+@keyframes strike-flight {
+  0%, 29% { left: 50%; top: 82%; transform: translate(-50%, -50%); }
+  60% { left: var(--flight-x); top: 56%; transform: translate(-50%, -50%) scale(.76) rotate(210deg); }
+  to { left: var(--target-x); top: var(--target-y); transform: translate(-50%, -50%) scale(.45) rotate(500deg); }
+}
+@keyframes keeper-reach { 50% { translate: 0 -10px; rotate: calc(31deg * var(--dive-direction)); } to { translate: 0 1px; rotate: calc(24deg * var(--dive-direction)); } }
+@keyframes keeper-catch {
+  62% { translate: 0 var(--rise); rotate: calc(35deg * var(--dive-direction)); }
+  to { translate: 0 var(--rise); rotate: calc(27deg * var(--dive-direction)); }
+}
+@keyframes strike-rebound {
+  0%, 22% { left: 50%; top: 82%; transform: translate(-50%, -50%); }
+  49% { left: var(--flight-x); top: 56%; transform: translate(-50%, -50%) scale(.76) rotate(210deg); }
+  72% { left: var(--target-x); top: var(--target-y); transform: translate(-50%, -50%) scale(.46) rotate(430deg); }
+  to { left: var(--rebound-x); top: 76%; transform: translate(-50%, -50%) scale(.63) rotate(610deg); }
+}
+@keyframes wall-impact { 50% { transform: translate(-50%, -11px); } }
+@keyframes net-impact { 37% { scale: 1.035 1.08; opacity: .57; } }
+@keyframes strike-spark { 10% { opacity: 1; } to { translate: var(--dx) calc((var(--spark) - 5) * 12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .shot-scene[data-outcome] *, .reduced-fx .shot-scene[data-outcome] * { animation-delay: 0ms !important; }
+}
+.reduced-fx .shot-scene[data-outcome] * { animation-delay: 0ms !important; }

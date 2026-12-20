@@ -1,3 +1,5 @@
+import type { Session } from './arcadeModel'
+import type { TrucoTarget } from './gameplay'
 import { drillTurns, isDrill, replayTruco } from './arcade'
 import { hasModernSeason, zone } from './competition'
 import { MATCH_KEEPER_ATTEMPTS } from './journey'
@@ -6,6 +8,12 @@ import { gameSchema, USER, type Game, type Result } from './model'
 
 export const SAVE_KEY = 'de-potrero-a-gloria.partida'
 export const SAVE_LIMIT = 4 * 1024 * 1024
+
+function validCareerTruco(session: Session | undefined, target: TrucoTarget | undefined) {
+  if (!session) return true
+  if (!target || session.id !== 'truco' || session.target !== target || session.offer || session.rounds.length) return false
+  try { replayTruco(session); return true } catch { return false }
+}
 
 function validLeague(game: Game) {
   const modern = hasModernSeason(game)
@@ -45,9 +53,12 @@ function validLeague(game: Game) {
   if (!modern) {
     if (game.pending && (game.event || !sameFixtures(game.pending.game, game.round) ||
       game.pending.atHome !== game.pending.game.some(match => match.home === USER))) return false
-    return !game.event || game.round === (game.event === 'barrio' ? 2 : 5)
+    if (game.pending?.strike && game.pending.strike.outcome !== game.pending.shot ||
+      game.pending?.trucoTarget && game.pending.shot || game.legacyEventTarget && !game.event) return false
+    return validCareerTruco(game.legacyTruco, game.pending?.trucoTarget ?? game.legacyEventTarget) &&
+      (!game.event || game.round === (game.event === 'barrio' ? 2 : 5))
   }
-  if (game.event || game.pending || game.positions?.length !== game.round) return false
+  if (game.event || game.pending || game.legacyTruco || game.legacyEventTarget || game.positions?.length !== game.round) return false
   const stage = game.journey!
   if (stage.state === 'COMPLETED') return game.round > 0
   if (game.round === game.schedule.length) return false
@@ -58,8 +69,16 @@ function validLeague(game: Game) {
     if (stage.partial.home !== own.home || stage.partial.away !== own.away || stage.moment.atHome !== (own.home === USER)) return false
     const others = fixtures.filter(fixture => fixture !== own)
     if (!others.every((fixture, index) => fixture.home === stage.others[index].home && fixture.away === stage.others[index].away)) return false
-    if (stage.session && (stage.moment.shot || stage.moment.kind !== 'keeper' || stage.session.id !== 'keeper' ||
-      stage.session.offer || stage.session.actions.length || stage.session.rounds.length > MATCH_KEEPER_ATTEMPTS)) return false
+    const { moment, session } = stage
+    if (moment.strike && moment.strike.outcome !== moment.shot || moment.trucoTarget && moment.shot) return false
+    if (moment.trucoTarget) {
+      if (!validCareerTruco(session, moment.trucoTarget)) return false
+    } else if (session && (moment.shot || moment.kind !== 'keeper' || session.id !== 'keeper' ||
+      session.offer || session.actions.length || session.rounds.length > MATCH_KEEPER_ATTEMPTS)) return false
+  }
+  if (stage.state === 'EVENT' && !validCareerTruco(stage.session, stage.trucoTarget)) return false
+  if (stage.state === 'CHALLENGE' && (stage.prep.id === 'truco' || stage.prep.trucoTarget)) {
+    return stage.prep.id === 'truco' && !!stage.prep.trucoTarget && validCareerTruco(stage.session, stage.prep.trucoTarget)
   }
   if (stage.state === 'CHALLENGE' && stage.session && (stage.session.id !== stage.prep.id || stage.session.offer ||
     stage.session.actions.length || stage.session.rounds.length > drillTurns(stage.prep.id))) return false

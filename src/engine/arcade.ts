@@ -1,7 +1,10 @@
+import type { StrikeDetail } from './shotDifficulty'
 import { resultSchema, emptyArcade, type ArcadeId, type ArcadeResult, type Offer, type Session } from './arcadeModel'
+import { gameplayOf } from './gameplay'
+import { clamp, fitnessOf, lineup } from './simulation'
 import type { Game } from './model'
+import { randomFor, type Random } from './simulation'
 import { FACILITIES } from '../data/league'
-import { clamp } from './simulation'
 import { actor, createMatch, play, type Action, type Match } from './truco/match'
 import { PERSONALITIES } from './truco/rival'
 
@@ -33,7 +36,7 @@ export function difficulty(game: Game, id: ArcadeId, importance = 0) {
 const defenseDrills = ['keeper', 'memory', 'sequence'] as const
 const attackDrills = ['vision', 'precision', 'memory'] as const
 
-export function offers(game: Game): Offer[] {
+function careerOffers(game: Game): Offer[] {
   if (game.pending || game.round === game.schedule.length || game.journey && !['PRE_MATCH', 'COMPLETED', 'EVENT'].includes(game.journey.state)) return []
   const { season } = game
   const round = game.journey ? [0, 3, -1, 9, 11, 14, 17].indexOf(game.round) : game.round
@@ -75,6 +78,42 @@ export function offers(game: Game): Offer[] {
   return items.filter(item => !game.arcade?.used.includes(item.key))
 }
 
+export function offers(game: Game): Offer[] {
+  const mode = gameplayOf(game).mode
+  return careerOffers(game).map(offer => {
+    if (mode === 'truco') return { ...offer, id: 'truco' }
+    if (mode === 'sports' && offer.id === 'truco') {
+      const id = offer.reward === 'transfer' || offer.reward === 'facility' ? 'precision' :
+        offer.reward === 'sponsor' || offer.reward === 'renewal' ? 'vision' : 'memory'
+      return { ...offer, id, text: offer.text.replace('Si ganás', 'Si superás el ejercicio').replace('si ganás', 'si superás el ejercicio')
+        .replace('Si perdés', 'Si no lo superás').replace('Ganar suma', 'Superar el ejercicio suma') }
+    }
+    return offer
+  })
+}
+
+export function trucoSession(seed: number, started: number, target: Session['target'], difficulty: number, game: Game): Session {
+  return {
+    id: 'truco', seed: seed >>> 0, started, target, difficulty, actions: [], rounds: [],
+    personality: PERSONALITIES[(game.season - 1 + game.round + difficulty - 1) % PERSONALITIES.length],
+  }
+}
+
+export function appendTruco(session: Session, expected: Session, action: Action): Session {
+  if (session.id !== 'truco' || session.started !== expected.started || session.seed !== expected.seed ||
+    session.actions.length !== expected.actions.length) return session
+  const match = replayTruco(session)
+  play(match, actor(match) ?? 0, action)
+  return { ...session, actions: [...session.actions, typeof action === 'object' ? action.card : action] }
+}
+
+export function trucoOdds(game: Game, session?: Session, base = .53) {
+  const fitness = lineup(game).reduce((sum, slot) => sum + fitnessOf(slot.player), 0) / 11
+  const match = session ? replayTruco(session) : undefined
+  const lead = match ? (match.score[0] - match.score[1]) / match.target : 0
+  return clamp(base + (game.morale - 65) * .003 + (fitness - 85) * .002 + lead * .32, .15, .87)
+}
+
 export function startSession(game: Game, id: ArcadeId, seed: number, started: number, configuration?: {
   key?: string; target?: Session['target']; personality?: Session['personality']; level?: number
 }): Game {
@@ -83,7 +122,7 @@ export function startSession(game: Game, id: ArcadeId, seed: number, started: nu
   if (configuration?.key && !offer) throw new Error('El desafío ya no está disponible.')
   const level = offer?.difficulty ?? clamp(configuration?.level ?? difficulty(game, id), 1, 5)
   const active: Session = {
-    id, seed: seed >>> 0, started, difficulty: level, target: offer ? 6 : configuration?.target ?? 6,
+    id, seed: seed >>> 0, started, difficulty: level, target: offer ? gameplayOf(game).careerPoints : configuration?.target ?? gameplayOf(game).practicePoints,
     personality: offer ? PERSONALITIES[(game.season - 1 + game.round + level - 1) % PERSONALITIES.length] :
       configuration?.personality ?? 'Calculador', offer, actions: [], rounds: [],
   }
@@ -102,21 +141,25 @@ export function changeSession(game: Game, session: Session, change: { action: Ac
     active.actions.length !== session.actions.length || active.rounds.length !== session.rounds.length) return game
   if ('action' in change) {
     if (active.id !== 'truco') throw new Error('No hay una mano en curso.')
-    const action = typeof change.action === 'object' ? change.action.card : change.action
-    const match = replayTruco(active)
-    play(match, actor(match) ?? 0, change.action)
-    return { ...game, arcade: { ...game.arcade!, active: { ...active, actions: [...active.actions, action] } } }
+    return { ...game, arcade: { ...game.arcade!, active: appendTruco(active, session, change.action) } }
   }
   if (!isDrill(active.id) || active.rounds.length >= drillTurns(active.id)) throw new Error('La práctica ya terminó.')
   const round = { score: Math.round(clamp(change.score)), reaction: Math.round(clamp(change.reaction, 0, 5000)) }
   return { ...game, arcade: { ...game.arcade!, active: { ...active, rounds: [...active.rounds, round] } } }
 }
 
-export function finishSession(game: Game, session: Session, result: ArcadeResult): Game {
+export function finishSession(game: Game, session: Session, result: ArcadeResult, automatic?: { rng?: Random }): Game {
   const active = game.arcade?.active
   if (!active || active.started !== session.started || active.seed !== session.seed || active.id !== session.id) return game
   const validated = resultSchema.parse(result)
-  if (validated.outcome !== 'skip') {
+  const next = { ...game, arcade: { ...game.arcade!, active: undefined } }
+  if (automatic) {
+    if (!active.offer) throw new Error('La resolución automática es para los desafíos de carrera.')
+    const match = active.id === 'truco' ? replayTruco(active) : undefined
+    const won = match?.winner != null ? match.winner === 0 : randomFor(next, automatic.rng)() < trucoOdds(game, match ? active : undefined)
+    validated.outcome = won ? 'success' : 'miss'
+  }
+  if (!automatic && validated.outcome !== 'skip') {
     if (active.id === 'truco') {
       const match = replayTruco(active)
       if (match.winner === null) throw new Error('Terminá la partida de truco para guardar el resultado.')
@@ -129,9 +172,8 @@ export function finishSession(game: Game, session: Session, result: ArcadeResult
     }
   }
   const arcade = game.arcade!
-  const next = { ...game, arcade: { ...arcade, active: undefined } }
   if (active.offer) {
-    const offer = offers(game).find(item => item.key === active.offer?.key)
+    const offer = careerOffers(game).find(item => item.key === active.offer?.key)
     next.arcade.used = [...arcade.used, active.offer.key].slice(-40)
     if (offer && validated.outcome === 'success') {
       if (offer.reward === 'transfer') next.arcade.transfer = offer.subject
@@ -143,7 +185,7 @@ export function finishSession(game: Game, session: Session, result: ArcadeResult
       if (offer.reward === 'attack' || offer.reward === 'defense' || offer.reward === 'squad') next.arcade.boost = offer.reward
     }
   }
-  if (validated.outcome !== 'skip') {
+  if (!automatic && validated.outcome !== 'skip') {
     const previous = arcade.records[active.id]
     if (!previous || validated.score > previous.score) next.arcade.records = { ...arcade.records, [active.id]: validated }
     next.arcade.recent = [...arcade.recent, { id: active.id, score: validated.score }].slice(-12)
@@ -156,4 +198,10 @@ export function savePracticeRecord(game: Game, id: ArcadeId, result: ArcadeResul
   const record = resultSchema.parse(result)
   if (record.score <= (arcade.records[id]?.score ?? -1)) return game
   return { ...game, arcade: { ...arcade, records: { ...arcade.records, [id]: record } } }
+}
+
+export function rememberStrike(game: Game, id: 'penalty' | 'freeKick', strike: StrikeDetail) {
+  const score = { perfect: 100, good: 82, loose: 48, miss: 16 }[strike.quality]
+  const arcade = game.arcade ?? emptyArcade()
+  return { ...arcade, recent: [...arcade.recent, { id, score }].slice(-12) }
 }

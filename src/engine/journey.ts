@@ -1,4 +1,8 @@
-import { drillScore, drillTurns, savePracticeRecord } from './arcade'
+import { appendTruco, drillScore, drillTurns, rememberStrike, replayTruco, savePracticeRecord, trucoOdds, trucoSession } from './arcade'
+import type { Action } from './truco/match'
+import { gameplayOf } from './gameplay'
+import { careerShot } from './careerShot'
+import type { StrikeDetail } from './shotDifficulty'
 import type { Session } from './arcadeModel'
 import { currentOpponent, ownScore, recentForm, userMatch } from './competition'
 import { eventChoice, eventFor } from './dateEvents'
@@ -64,49 +68,68 @@ export function choosePreparation(game: Game): Prep {
   const trend = previous.length >= 2 ? previous.reduce((sum, result) => sum + result.score, 0) / previous.length : 65
   const difficulty = clamp(1 + Math.floor(game.tier / 2) + Number(importance === 'Decisivo') +
     Number(rival.rating >= 77) + (trend > 85 ? 1 : trend < 45 ? -1 : 0), 1, 5)
+  const config = gameplayOf(game)
+  if (config.mode === 'truco') return { id: 'truco', aspect, difficulty, trucoTarget: config.careerPoints,
+    reason: reason + ' Una partida en el vestuario define el impulso de la preparación.' }
   return { id, aspect, reason, difficulty }
 }
 
 export function prepareDate(game: Game): Game {
   inState(game, 'PRE_MATCH')
   const event = eventFor(game)
-  return { ...game, journey: event ? { state: 'EVENT', event } : { state: 'CHALLENGE', prep: choosePreparation(game) } }
+  const config = gameplayOf(game)
+  return { ...game, journey: event ? { state: 'EVENT', event, ...(config.mode === 'truco' ? { trucoTarget: config.careerPoints } : {}) } : { state: 'CHALLENGE', prep: choosePreparation(game) } }
 }
 
-export function answerDateEvent(game: Game, accept: boolean): Game {
-  const { event } = inState(game, 'EVENT')
-  const next = eventChoice(game, event, accept)
+export function answerDateEvent(game: Game, accept: boolean, mode?: 'auto' | 'played', injected?: Random): Game {
+  const { event, trucoTarget, session } = inState(game, 'EVENT')
+  const nextInput = { ...game }
+  if (trucoTarget && accept) {
+    const won = session && replayTruco(session).winner
+    if (won == null && mode !== 'auto') throw new GameError('Terminá el truco o elegí la resolución automática.')
+    accept = won == null ? randomFor(nextInput, injected)() < trucoOdds(game, session) : won === 0
+    if (event === 'fans' && game.funds < 120) accept = false
+  }
+  const next = eventChoice(nextInput, event, accept)
   next.journey = { state: 'CHALLENGE', prep: choosePreparation(next) }
   return next
 }
 
 export function practiceLimit(game: Game) {
-  return game.journey?.state === 'KEY_MOMENT' ? MATCH_KEEPER_ATTEMPTS :
+  return game.journey?.state === 'KEY_MOMENT' && !game.journey.moment.trucoTarget ? MATCH_KEEPER_ATTEMPTS :
     game.journey?.state === 'CHALLENGE' ? drillTurns(game.journey.prep.id) : 0
 }
 
 export function openDateDrill(game: Game, now: number): Game {
   const stage = game.journey
-  if (stage?.state !== 'CHALLENGE' && !(stage?.state === 'KEY_MOMENT' && stage.moment.kind === 'keeper')) {
-    throw new GameError('No hay un ejercicio disponible.')
+  if (stage?.state !== 'CHALLENGE' && !(stage?.state === 'EVENT' && stage.trucoTarget) &&
+    !(stage?.state === 'KEY_MOMENT' && (stage.moment.kind === 'keeper' || stage.moment.trucoTarget))) {
+    throw new GameError('No hay un desafío disponible.')
   }
   if (stage.session) return game
   const next = { ...game }
-  const id = stage.state === 'CHALLENGE' ? stage.prep.id : 'keeper'
-  const difficulty = stage.state === 'CHALLENGE' ? stage.prep.difficulty : stage.moment.difficulty
-  const session: Session = {
-    id, difficulty, seed: Math.floor(randomFor(next)() * 0x100000000), started: now, target: 6,
+  const target = stage.state === 'CHALLENGE' ? stage.prep.trucoTarget : stage.state === 'EVENT' ? stage.trucoTarget : stage.moment.trucoTarget
+  const difficulty = stage.state === 'CHALLENGE' ? stage.prep.difficulty : stage.state === 'KEY_MOMENT' ? stage.moment.difficulty : 2
+  const seed = Math.floor(randomFor(next)() * 0x100000000)
+  const session: Session = target ? trucoSession(seed, now, target, difficulty, game) : {
+    id: stage.state === 'CHALLENGE' ? stage.prep.id : 'keeper', difficulty, seed, started: now, target: 6,
     personality: 'Calculador', actions: [], rounds: [],
   }
   next.journey = { ...stage, session }
   return next
 }
 
+export function dateTrucoAction(game: Game, expected: Session, action: Action): Game {
+  const stage = game.journey
+  if (!(stage?.state === 'CHALLENGE' || stage?.state === 'KEY_MOMENT' || stage?.state === 'EVENT') || !stage.session) return game
+  return { ...game, journey: { ...stage, session: appendTruco(stage.session, expected, action) } }
+}
+
 export function dateDrillAttempt(game: Game, expected: Session, score: number, reaction: number): Game {
   const stage = game.journey
   if (stage?.state !== 'CHALLENGE' && stage?.state !== 'KEY_MOMENT') return game
   const session = stage.session
-  if (!session || session.started !== expected.started || session.seed !== expected.seed ||
+  if (!session || session.id === 'truco' || session.started !== expected.started || session.seed !== expected.seed ||
     session.rounds.length !== expected.rounds.length || session.rounds.length >= practiceLimit(game)) return game
   const rounds = [...session.rounds, { score: Math.round(clamp(score)), reaction: Math.round(clamp(reaction, 0, 5000)) }]
   return { ...game, journey: { ...stage, session: { ...session, rounds } } }
@@ -122,9 +145,15 @@ export function finishPreparation(game: Game, mode: 'auto' | 'played', now = 0, 
   const { prep, session } = inState(game, 'CHALLENGE')
   let next = { ...game }
   let score: number
-  if (session && session.rounds.length === practiceLimit(game)) {
+  const winner = session?.id === 'truco' ? replayTruco(session).winner : null
+  if (session && winner !== null) {
+    score = winner === 0 ? 94 : 28
+    next = saveDrillScore(next, session, now, score)
+  } else if (session && session.id !== 'truco' && session.rounds.length === practiceLimit(game)) {
     score = drillScore(session.rounds)
     next = saveDrillScore(next, session, now, score)
+  } else if (prep.trucoTarget && mode === 'auto') {
+    score = randomFor(next, injected)() < trucoOdds(game, session) ? 70 : 27
   } else {
     if (mode === 'played') throw new GameError('Todavía quedan jugadas de preparación.')
     const { attack, defense } = strengths(game)
@@ -198,22 +227,26 @@ export function simulateDate(game: Game, injected?: Random): Game {
   const rateAdjustment = (ownRate - rivalRate) * .064 + (preview.fitness - 85) * .004 + (next.morale - 60) * .002
   const chance = kind === 'penalty' ? clamp(.68 + rateAdjustment, .43, .88) :
     kind === 'freeKick' ? clamp(.34 + rateAdjustment, .16, .58) : clamp(.53 + rateAdjustment, .24, .82)
-  const minute = roll(rng, 62, 81)
+  const minute = preview.importance === 'Decisivo' ? roll(rng, 77, 90) : roll(rng, 55, 86)
   // Reserve the expectation for this chance from open play before drawing any goals for this match.
   const shooterHome = kind === 'keeper' ? !atHome : atHome
   rates[shooterHome ? 'home' : 'away'] = Math.max(.18, rates[shooterHome ? 'home' : 'away'] - (kind === 'keeper' ? 1 - chance : chance))
+  const partial = playSegment(own, rates, rng, minute / 90)
+  const config = gameplayOf(game)
+  const setup = config.mode !== 'truco' && kind !== 'keeper' ?
+    careerShot(game, kind, partial, minute, (next.seed ^ 0xc8ab3871) >>> 0, preview.importance === 'Decisivo') : undefined
   next.journey = {
-    state: 'KEY_MOMENT', prep, score, others, rateHome: rates.home, rateAway: rates.away,
-    partial: playSegment(own, rates, rng, minute / 90), moment: { kind, atHome, difficulty, minute, chance },
+    state: 'KEY_MOMENT', prep, score, others, rateHome: rates.home, rateAway: rates.away, partial,
+    moment: { kind, atHome, difficulty, minute, chance, setup, trucoTarget: config.mode === 'truco' ? config.careerPoints : undefined },
   }
   next.lastMoment = kind
   return next
 }
 
-export function lockMomentShot(game: Game, shot: ShotResult): Game {
+export function lockMomentShot(game: Game, shot: ShotResult, strike?: StrikeDetail): Game {
   const stage = inState(game, 'KEY_MOMENT')
-  if (stage.moment.kind === 'keeper' || stage.moment.shot) throw new GameError('El remate ya quedó resuelto.')
-  return { ...game, journey: { ...stage, moment: { ...stage.moment, shot } } }
+  if (stage.moment.kind === 'keeper' || stage.moment.trucoTarget || stage.moment.shot || strike && strike.outcome !== shot) throw new GameError('El remate ya quedó resuelto.')
+  return { ...game, journey: { ...stage, moment: { ...stage.moment, shot, strike } } }
 }
 
 export function resolveMoment(game: Game, mode: 'auto' | 'played', now = 0, injected?: Random): Game {
@@ -222,13 +255,20 @@ export function resolveMoment(game: Game, mode: 'auto' | 'played', now = 0, inje
   const fraction = (90 - moment.minute) / 90
   const rng = randomFor(next, injected)
   let won: boolean
-  if (moment.kind === 'keeper' && session && session.rounds.length === MATCH_KEEPER_ATTEMPTS) {
+  if (moment.trucoTarget) {
+    const winner = session ? replayTruco(session).winner : null
+    if (winner === null && mode !== 'auto') throw new GameError('Terminá el truco para resolver la ocasión.')
+    won = winner === null ? rng() < trucoOdds(game, session, moment.chance) : winner === 0
+  } else if (moment.kind === 'keeper' && session && session.rounds.length === MATCH_KEEPER_ATTEMPTS) {
     const points = drillScore(session.rounds)
     won = points >= 55
     // Advance this same state after updating the record so RNG draws remain in its final object.
     const saved = saveDrillScore(next, session, now, points)
     next.arcade = saved.arcade
-  } else if (moment.shot) won = moment.shot === 'goal'
+  } else if (moment.shot) {
+    won = moment.shot === 'goal'
+    if (moment.strike && moment.kind !== 'keeper') next.arcade = rememberStrike(next, moment.kind, moment.strike)
+  }
   else {
     if (mode === 'played') throw new GameError('La ocasión todavía no se resolvió.')
     won = rng() < moment.chance
@@ -262,7 +302,7 @@ export function fastDate(game: Game, injected?: Random, now = 0): Game {
   while (next.journey?.state !== 'COMPLETED') {
     switch (next.journey?.state) {
       case 'PRE_MATCH': next = prepareDate(next); break
-      case 'EVENT': next = answerDateEvent(next, next.journey.event === 'fans' ? next.funds >= 120 : true); break
+      case 'EVENT': next = answerDateEvent(next, next.journey.event === 'fans' ? next.funds >= 120 : true, 'auto', injected); break
       case 'CHALLENGE': next = finishPreparation(next, 'auto', now, injected); break
       case 'MATCH': next = simulateDate(next, injected); break
       case 'KEY_MOMENT': next = resolveMoment(next, 'auto', now, injected); break

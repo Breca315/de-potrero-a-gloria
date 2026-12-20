@@ -1,7 +1,8 @@
 import { DECK, envido, power, seeded, shuffled, type Card } from './cards'
 
 export type Side = 0 | 1
-export type Target = 6 | 15 | 30
+export type { TrucoTarget as Target } from '../gameplay'
+import type { TrucoTarget as Target } from '../gameplay'
 export type Raise = 'truco' | 'retruco' | 'valeCuatro'
 export type Envido = 'envido' | 'realEnvido' | 'faltaEnvido'
 export type Call = Raise | Envido | 'quiero' | 'noQuiero' | 'mazo'

@@ -65,7 +65,9 @@ describe('Truco argentino', () => {
     const game = { ...createMatch(2, 15, 1), hands: [[0, 11, 22], [30, 21, 12]] as [number[], number[]] }
     const scored = move(move(game, 'envido'), 'quiero')
     expect(scored.score).toEqual([0, 2])
+    expect(faltaPoints(3, [1, 2], 0)).toBe(1)
     expect(faltaPoints(6, [2, 5], 0)).toBe(1)
+    expect(faltaPoints(9, [1, 5], 0)).toBe(4)
     expect(faltaPoints(15, [1, 4], 0)).toBe(11)
     expect(faltaPoints(30, [2, 4], 0)).toBe(13)
     expect(faltaPoints(30, [16, 20], 0)).toBe(10)
@@ -73,6 +75,22 @@ describe('Truco argentino', () => {
     expect(final.winner).not.toBeNull()
     expect(final.score[final.winner!]).toBe(6)
     expect(() => move(final, 'mazo')).toThrow()
+  })
+
+  it('liquida y rechaza una falta en las cinco modalidades desde el mismo canto', () => {
+    for (const target of [3, 6, 9, 15, 30] as const) {
+      const match: Match = { ...createMatch(9, target), hands: [[5, 6, 21], [17, 18, 39]], score: [1, 0] }
+      const offered = move(match, 'faltaEnvido')
+      const refused = move(offered, 'noQuiero')
+      expect(refused.score).toEqual([2, 0])
+      const accepted = move(offered, 'quiero')
+      expect(accepted.score).toEqual([target === 30 ? 15 : target, 0])
+      expect(accepted.winner).toBe(target === 30 ? null : 0)
+      if (target === 30) {
+        const inBuenas: Match = { ...match, score: [17, 12] }
+        expect(move(move(inBuenas, 'faltaEnvido'), 'quiero').score).toEqual([30, 12])
+      }
+    }
   })
 
   it('impide repetir cartas, cantar envido tarde o actuar en turno ajeno', () => {
@@ -97,7 +115,7 @@ describe('Truco argentino', () => {
     for (const personality of PERSONALITIES) {
       let raises = 0
       for (let seed = 0; seed < 10; seed++) {
-        const target = seed === 9 ? 30 : seed === 8 ? 15 : 6
+        const target = ([3, 6, 9, 15, 30] as const)[seed % 5]
         let game = createMatch(seed, target)
         const random = seeded(seed * 23)
         let steps = 0

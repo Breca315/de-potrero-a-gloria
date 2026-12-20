@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { gameplaySchema, trucoTargetSchema } from './gameplay'
+import { shotOutcomeSchema, shotSetupSchema, strikeDetailSchema } from './shotDifficulty'
 import { arcadeSchema, sessionSchema } from './arcadeModel'
 import { OBJECTIVES, POSITIONS, SHIELDS, STYLES, TIERS } from '../data/league'
 
@@ -23,24 +25,24 @@ const fixture = z.object({ home: id, away: id })
 const goalCredit = z.object({ id, name: text(60), assist: z.object({ id, name: text(60) }).optional() })
 const result = fixture.extend({ homeGoals: integer(0, 51), awayGoals: integer(0, 51), credits: z.array(goalCredit).max(51).optional() })
 const roundResults = z.array(result).length(4)
-const shotResult = z.enum(['goal', 'save', 'wide', 'wall'])
+const shotResult = shotOutcomeSchema
 export type ShotResult = z.infer<typeof shotResult>
 const chance = z.object({
-  shot: shotResult.optional(),
+  shot: shotResult.optional(), setup: shotSetupSchema.optional(), strike: strikeDetailSchema.optional(), trucoTarget: trucoTargetSchema.optional(),
   kind: z.enum(['penalty', 'freeKick']), game: roundResults, atHome: z.boolean(), difficulty: integer(1, 5), minute: integer(60, 89),
 })
 const prepSchema = z.object({
-  id: z.enum(['memory', 'keeper', 'vision', 'sequence', 'precision']),
+  id: z.enum(['memory', 'keeper', 'vision', 'sequence', 'precision', 'truco']),
   aspect: z.enum(['attack', 'defense', 'squad']),
-  reason: text(200), difficulty: integer(1, 5),
+  reason: text(200), difficulty: integer(1, 5), trucoTarget: trucoTargetSchema.optional(),
 })
 const momentSchema = z.object({
   kind: z.enum(['penalty', 'freeKick', 'keeper']), atHome: z.boolean(), difficulty: integer(1, 5),
-  minute: integer(55, 85), chance: z.number().min(0).max(1), shot: shotResult.optional(),
+  minute: integer(20, 90), setup: shotSetupSchema.optional(), strike: strikeDetailSchema.optional(), trucoTarget: trucoTargetSchema.optional(), chance: z.number().min(0).max(1), shot: shotResult.optional(),
 })
 const journeySchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('PRE_MATCH') }),
-  z.object({ state: z.literal('EVENT'), event: z.enum(['derby', 'injury', 'debut', 'slump', 'transfer', 'locker', 'streak', 'record', 'fans', 'decisive']) }),
+  z.object({ state: z.literal('EVENT'), trucoTarget: trucoTargetSchema.optional(), session: sessionSchema.optional(), event: z.enum(['derby', 'injury', 'debut', 'slump', 'transfer', 'locker', 'streak', 'record', 'fans', 'decisive']) }),
   z.object({ state: z.literal('CHALLENGE'), prep: prepSchema, session: sessionSchema.optional() }),
   z.object({ state: z.literal('MATCH'), prep: prepSchema, score: rating }),
   z.object({
@@ -53,7 +55,7 @@ const journeySchema = z.discriminatedUnion('state', [
 ])
 const h2h = z.object({ rival: text(32), date: integer(1, 19), gf: integer(0, 51), ga: integer(0, 51) })
 export const gameSchema = z.object({
-  version: z.union([z.literal(1), z.literal(2)]), journey: journeySchema.optional(),
+  version: z.union([z.literal(1), z.literal(2)]), gameplay: gameplaySchema.optional(), legacyTruco: sessionSchema.optional(), legacyEventTarget: trucoTargetSchema.optional(), journey: journeySchema.optional(),
   lastPrep: prepSchema.shape.id.optional(), lastMoment: momentSchema.shape.kind.optional(),
   positions: z.array(integer(1, 20)).max(19).optional(), arcade: arcadeSchema.optional(), seed: integer(0, 0xffffffff), profile: profileSchema,
   season: integer(1), tier: integer(0, TIERS.length - 1), round: integer(0, 19), funds: integer(),

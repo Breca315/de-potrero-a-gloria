@@ -1,3 +1,5 @@
+import { DEFAULT_GAMEPLAY, gameplayOf } from '../engine/gameplay'
+import { CareerSettings } from './GameplaySettings'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Building2, Download, Flag, Paintbrush, Shield, Users } from 'lucide-react'
 import { FACILITIES, SHIELDS, STAFF } from '../data/league'
@@ -16,7 +18,7 @@ const palettes = [
 
 export type Update = (mutation: (game: Game) => Game, success?: string) => boolean
 
-function ProfileForm({ initial, onSubmit, edit = false }: { initial: Profile; onSubmit: (profile: Profile) => void; edit?: boolean }) {
+function ProfileForm({ initial, onSubmit, edit = false, extra }: { initial: Profile; onSubmit: (profile: Profile) => void; edit?: boolean; extra?: React.ReactNode }) {
   const [profile, setProfile] = useState(initial)
   const [error, setError] = useState('')
   function submit(event: FormEvent) {
@@ -40,12 +42,14 @@ function ProfileForm({ initial, onSubmit, edit = false }: { initial: Profile; on
       {SHIELDS.map(shield => <button type="button" key={shield} aria-pressed={profile.shield === shield} onClick={() => setProfile({ ...profile, shield })}>{shield}</button>)}
     </div></fieldset>
     <label>Dedicatoria <span className="muted">(opcional)</span><input maxLength={160} placeholder="Una frase para quien va a jugar" value={profile.dedication} onChange={e => setProfile({ ...profile, dedication: e.target.value })} /></label>
+    {extra}
     {error && <p role="alert" className="negative">{error}</p>}
     <button className="button primary" type="submit">{edit ? 'Guardar identidad' : 'Fundar mi club'}<ArrowRight size={19} /></button>
   </form>
 }
 
 export function Welcome({ onCreate, importControl }: { onCreate: (game: Game) => void; importControl: React.ReactNode }) {
+  const [settings, setSettings] = useState(DEFAULT_GAMEPLAY)
   return <main className="welcome">
     <div className="welcome-intro"><Brand /><div className="welcome-copy">
       <div className="eyebrow"><span /> MODO CARRERA</div>
@@ -53,7 +57,7 @@ export function Welcome({ onCreate, importControl }: { onCreate: (game: Game) =>
       <p>Fundá tu club de barrio, armá el plantel y dirigilo fecha a fecha hasta el Mundial de Clubes.</p>
     </div><Stadium level={1} /></div>
     <div className="welcome-form"><Section title="Fundá tu club" icon={<Flag size={22} />}>
-      <ProfileForm initial={starterProfile} onSubmit={profile => onCreate(createGame(profile))} />
+      <ProfileForm initial={starterProfile} extra={<CareerSettings settings={settings} onChange={setSettings} />} onSubmit={profile => onCreate({ ...createGame(profile), gameplay: settings })} />
       <div className="backup">{importControl}</div>
     </Section></div>
   </main>
@@ -90,6 +94,9 @@ export function Club({ game, update, onExport, importControl }: { game: Game; up
       <div className="stack">
         <Section title="Identidad" icon={<Paintbrush size={20} />}>
           <ProfileForm key={JSON.stringify(game.profile)} initial={game.profile} edit onSubmit={profile => update(g => ({ ...g, profile }), 'Identidad guardada.')} />
+        </Section>
+        <Section title="Ajustes de carrera">
+          <CareerSettings settings={gameplayOf(game)} onChange={gameplay => update(g => ({ ...g, gameplay }), 'Ajustes guardados para el próximo desafío.')} />
         </Section>
         <SeasonHistory game={game} />
         <Section title="Partida" icon={<Shield size={20} />}>

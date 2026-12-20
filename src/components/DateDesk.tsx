@@ -1,3 +1,4 @@
+import { trucoDuration } from './GameplaySettings'
 import { ArrowRight, CalendarDays, Crosshair, Dumbbell, FastForward, Shield, X } from 'lucide-react'
 import { GAMES } from '../data/arcade'
 import { EVENTS, featuredTransfer } from '../engine/dateEvents'
@@ -76,14 +77,18 @@ export function DateDesk({ game, update, onClose, onRoster, onDrill, onShot }: {
         </>}
         {stage.state === 'EVENT' && event && <>
           <h3>{event.title}</h3><p>{event.story}</p>
+          {stage.trucoTarget && <p>Truco · {trucoDuration(stage.trucoTarget)}. Si ganás, se aplica «{event.yes}». Si perdés, se aplica «{event.no}».</p>}
           {stage.event === 'transfer' && featuredTransfer(game) && <p>Jugador destacado · <strong>{featuredTransfer(game).name}</strong></p>}
           <div className="button-group">
-            <button className="button primary" disabled={stage.event === 'fans' && game.funds < 120} onClick={() => update(g => answerDateEvent(g, true))}>{event.yes}</button>
+            <button className="button primary" disabled={stage.event === 'fans' && game.funds < 120}
+              onClick={stage.trucoTarget ? onDrill : () => update(g => answerDateEvent(g, true))}>
+              {stage.trucoTarget ? stage.session ? 'Continuar truco' : 'Definir con truco' : event.yes}</button>
+            {stage.trucoTarget && <button className="button secondary" onClick={() => update(g => answerDateEvent(g, true, 'auto'))}>Automatizar decisión</button>}
             <button className="button secondary" onClick={() => update(g => answerDateEvent(g, false))}>{event.no}</button>
           </div>
         </>}
         {stage.state === 'CHALLENGE' && <>
-          <span className="tag"><Dumbbell size={17} /> Nivel {stage.prep.difficulty}</span>
+          <span className="tag"><Dumbbell size={17} /> {stage.prep.trucoTarget ? trucoDuration(stage.prep.trucoTarget) : 'Nivel ' + stage.prep.difficulty}</span>
           <h3>{GAMES[stage.prep.id].title}</h3><p>{stage.prep.reason} El rendimiento suma hasta 3,6 puntos de fuerza en este partido.</p>
           <div className="button-group"><button className="button primary" onClick={onDrill}>{stage.session ? 'Continuar preparación' : 'Jugar preparación'}</button>
             <button className="button secondary" onClick={() => update(g => finishPreparation(g, 'auto', Date.now()))}>Automatizar preparación</button></div>
@@ -95,9 +100,10 @@ export function DateDesk({ game, update, onClose, onRoster, onDrill, onShot }: {
         {stage.state === 'KEY_MOMENT' && <>
           <span className="tag"><Crosshair size={17} /> Minuto {stage.moment.minute}′</span>
           <h3>{stage.moment.kind === 'keeper' ? 'Ataque peligroso del rival' : stage.moment.kind === 'penalty' ? 'Penal para tu club' : 'Tiro libre para tu club'}</h3>
+          {stage.moment.trucoTarget && <p>Truco · {trucoDuration(stage.moment.trucoTarget)}. Ganar resuelve esta ocasión a favor de tu club.</p>}
           <p>El marcador es parcial. Después de esta jugada se simula lo que queda del partido.</p>
           <div className="button-group">
-            <button className="button primary" onClick={stage.moment.kind === 'keeper' ? onDrill : onShot}>
+            <button className="button primary" onClick={stage.moment.kind === 'keeper' || stage.moment.trucoTarget ? onDrill : onShot}>
               {stage.moment.shot ? 'Ver resultado del tiro' : stage.session ? 'Continuar ocasión' : 'Jugar la ocasión'}
             </button>
             {!stage.moment.shot && <button className="button secondary" onClick={() => update(g => resolveMoment(g, 'auto', Date.now()))}>Automatizar ocasión</button>}

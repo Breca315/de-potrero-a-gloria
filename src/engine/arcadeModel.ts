@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { trucoTargetSchema } from './gameplay'
 import { PERSONALITIES } from './truco/rival'
 
 export const ARCADE_IDS = ['truco', 'memory', 'keeper', 'vision', 'sequence', 'precision', 'penalty', 'freeKick'] as const
@@ -18,7 +19,7 @@ const stepSchema = z.union([
 ])
 export const sessionSchema = z.object({
   id: z.enum(ARCADE_IDS), seed: bounded(0xffffffff), started: bounded(Number.MAX_SAFE_INTEGER),
-  difficulty: z.number().int().min(1).max(5), target: z.union([z.literal(6), z.literal(15), z.literal(30)]),
+  difficulty: z.number().int().min(1).max(5), target: trucoTargetSchema,
   personality: z.enum(PERSONALITIES), offer: offerSchema.optional(),
   actions: z.array(stepSchema).max(1200),
   rounds: z.array(z.object({ score: bounded(100), reaction: bounded(5000) })).max(12),

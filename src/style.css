@@ -245,12 +245,6 @@ input[type=color] { width: 30px; height: 30px; padding: 0; border: 0; background
 .keeper b { top: 14px; width: 32px; height: 20px; background: #e495f4; clip-path: polygon(21% 0,79% 0,100% 46%,94% 67%,77% 47%,78% 100%,22% 100%,23% 47%,6% 67%,0 46%); }
 .keeper span { top: 33px; width: 22px; height: 15px; left: 5px; border-inline: 6px solid #e2e7e3; }
 .ball { position: absolute; top: 82%; left: 50%; background: #f1f5ea; color: #24332a; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; transform: translate(-50%,-50%); box-shadow: 0 2px 7px #00180cca; z-index: 3; }
-.shot-goal .ball, .shot-save .ball, .shot-wide .ball, .shot-wall .ball { animation: kick .48s forwards ease-out; }
-.shot-wide { --shot-offset: -19%; } .shot-wall { --shot-offset: 22%; }
-@keyframes kick {
-  55% { left: calc(50% + var(--curve) * 13%); }
-  to { left: calc(23% + var(--ball-x) * 27%); top: calc(19% + var(--ball-y) * 25% + var(--shot-offset, 0%)); transform: translate(-50%,-50%) scale(.62); }
-}
 .wall { position: absolute; display: flex; gap: 2px; z-index: 2; top: 62%; left: 50%; transform: translateX(-50%); pointer-events: none; }
 .wall > i { width: 12px; height: 34px; border-radius: 48% 48% 2px 2px; background: linear-gradient(#e5a576 0 24%, #35264e 24% 74%, #bed2dc 74%); }
 .pause-mask { position: absolute; z-index: 4; inset: 0; background: #08100ce3; display: grid; place-items: center; font: 700 2.7rem 'Barlow Condensed', sans-serif; color: var(--lime); }
@@ -258,7 +252,6 @@ input[type=color] { width: 30px; height: 30px; padding: 0; border: 0; background
 .shot-controls p { font-size: .87rem; }
 .shot-controls label { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
 .power-track { position: relative; height: 19px; margin: 2px 5px; border: 1px solid #547061; border-radius: 20px; background: linear-gradient(90deg,#3b493b,#5e5630 65%,#77464d); }
-.power-track span { position: absolute; inset: 0 auto 0 calc(var(--optimal) - 7%); width: 14%; background: #a9dd50; opacity: .85; }
 .power-track i { position: absolute; top: -3px; bottom: -3px; width: 5px; background: white; border-radius: 7px; transform: translateX(-50%); }
 .shot-result strong { font: 700 2rem/1 'Barlow Condensed', sans-serif; color: var(--lime); }
 .shot-buttons > .primary { flex: 1 0 auto; }

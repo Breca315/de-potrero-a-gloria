@@ -6,6 +6,8 @@ Encontrá truco argentino, memoria, reflejos y otros ejercicios en **Minijuegos*
 
 Leé [Temporadas y jornadas](docs/TEMPORADAS_Y_JORNADAS.md) para conocer el nuevo calendario, las etapas y la migración de partidas.
 
+Leé [Dificultad y modos de resolución](docs/DIFICULTAD_Y_MODOS.md) para configurar la Fase 4.
+
 ## Desarrollo web
 
 Requiere Node.js 22 y npm.

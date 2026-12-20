@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react'
-import { ArrowRight, Flag, Hand, Sparkles, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowRight, Flag, Hand, Pause, Play, Sparkles, X } from 'lucide-react'
 import { replayTruco } from '../../engine/arcade'
 import type { Session } from '../../engine/arcadeModel'
 import { cardName, seeded } from '../../engine/truco/cards'
@@ -17,12 +17,15 @@ const catchphrases = {
   Calculador: 'Cada punto cuenta.', Impredecible: 'Hoy se juega distinto.',
 }
 
-export function TrucoTable({ session, backgrounded, onAction, onExit, onFinish }: {
-  session: Session; backgrounded: boolean; onAction: (action: Action) => void; onExit: () => void; onFinish: () => void
+export function TrucoTable({ session, backgrounded, onAction, onExit, onFinish, onAuto }: {
+  session: Session; backgrounded: boolean; onAction: (action: Action) => void; onExit: () => void; onFinish: () => void; onAuto?: () => void
 }) {
   const match = useMemo(() => replayTruco(session), [session])
   const turn = actor(match)
-  const available = legalActions(match, 0)
+  const [paused, setPaused] = useState(false)
+  useEffect(() => { if (backgrounded) setPaused(true) }, [backgrounded])
+  const stopped = paused || backgrounded
+  const available = stopped ? [] : legalActions(match, 0)
   const plays = visiblePlays(match)
   const yourCards = match.hands[0].filter(card => !plays.some(played => played.card === card))
   const rivalCards = match.hands[1].length - plays.filter(play => play.side === 1).length
@@ -33,27 +36,32 @@ export function TrucoTable({ session, backgrounded, onAction, onExit, onFinish }
     match.ended ? 'Terminó la mano' : turn === 0 ? 'Tu turno' : 'Está jugando el rival'
 
   useEffect(() => {
-    if (backgrounded || turn !== 1) return
+    if (stopped || turn !== 1) return
     const timeout = window.setTimeout(() => {
       const random = seeded(session.seed + session.actions.length * 701 + 104729)
       onAction(choose(observe(match, 1), session.personality, random))
     }, match.table.length === 0 && match.tricks.length > 0 ? 900 : 540)
     return () => window.clearTimeout(timeout)
-  }, [turn, backgrounded, match, onAction, session.seed, session.actions.length])
+  }, [turn, stopped, match, onAction, session.seed, session.actions.length])
 
   useEffect(() => {
     if (match.winner !== null) cue(match.winner === 0 ? 'reward' : 'miss')
   }, [match.winner])
 
   function send(action: Action) {
+    if (stopped) return
     cue(typeof action === 'object' || action === 'next' ? 'card' : 'tap')
     onAction(action)
   }
 
   return <section className={'truco-table' + (match.winner === 0 ? ' truco-won' : '')} aria-label="Mesa de truco">
     <header className="game-header">
-      <div><div className="eyebrow"><span /> {session.offer ? 'DESAFÍO DEL CLUB' : 'MESA DE ENTRENAMIENTO'}</div><h2>Truco argentino</h2></div>
-      <button className="icon-button" aria-label="Salir del truco" onClick={onExit}><X size={20} /></button>
+      <div><div className="eyebrow"><span /> {onAuto ? 'DESAFÍO DEL CLUB' : 'MESA DE ENTRENAMIENTO'}</div><h2>Truco argentino</h2></div>
+      <div className="button-group">
+        <button className="icon-button" aria-label={paused ? 'Reanudar truco' : 'Pausar truco'} disabled={backgrounded || match.winner !== null} onClick={() => setPaused(!paused)}>
+          {paused ? <Play size={18} /> : <Pause size={18} />}</button>
+        <button className="icon-button" aria-label="Salir del truco" onClick={onExit}><X size={20} /></button>
+      </div>
     </header>
     <div className="truco-score">
       <div><span>Vos {match.mano === 0 ? '· mano' : '· pie'}</span><b key={match.score[0]}>{match.score[0]}</b></div>
@@ -91,16 +99,17 @@ export function TrucoTable({ session, backgrounded, onAction, onExit, onFinish }
       </div>
     </div>
     <div className="truco-control">
-      <div className="truco-turn"><Hand size={17} /> <strong>{banner}</strong><span>Mano por {match.stake} {match.stake === 1 ? 'punto' : 'puntos'}</span></div>
+      <div className="truco-turn"><Hand size={17} /> <strong>{stopped ? 'Partida en pausa' : banner}</strong><span>Mano por {match.stake} {match.stake === 1 ? 'punto' : 'puntos'}</span></div>
       <details className="truco-help"><summary>Cómo se juega</summary><p>Ganás la mano con dos bazas. Si hay parda, importa la primera baza ganada.
         El envido se canta al comienzo. Dos cartas del mismo palo suman sus valores más 20 y las figuras valen 0.
         El truco sube la mano a 2, el retruco a 3 y el vale cuatro a 4.</p></details>
       {envido && <p>{envido.side === 0 ? 'Ganaste el envido' : 'El rival ganó el envido'} · {envido.points} pts{envido.envido && ' · ' + envido.envido[envido.side] + ' tantos'}</p>}
       {match.winner !== null ? <button className="button primary" onClick={onFinish}>Guardar resultado <Flag size={17} /></button> :
-        match.ended ? <button className="button primary" onClick={() => send('next')}>Siguiente mano <ArrowRight size={17} /></button> :
+        match.ended ? <button disabled={stopped} className="button primary" onClick={() => send('next')}>Siguiente mano <ArrowRight size={17} /></button> :
           <div className="truco-bids">{available.filter((action): action is keyof typeof captions => typeof action === 'string' && action !== 'next')
             .map(action => <button key={action} className={'button ' + (action === 'quiero' ? 'primary' : 'secondary')} onClick={() => send(action)}>
               {captions[action]}</button>)}</div>}
+      {onAuto && match.winner === null && <button className="button secondary" onClick={onAuto}>Resolver automáticamente</button>}
     </div>
   </section>
 }

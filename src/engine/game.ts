@@ -1,3 +1,9 @@
+import { appendTruco, rememberStrike, replayTruco, trucoOdds, trucoSession } from './arcade'
+import type { Session } from './arcadeModel'
+import { careerShot } from './careerShot'
+import { gameplayOf } from './gameplay'
+import type { StrikeDetail } from './shotDifficulty'
+import type { Action } from './truco/match'
 import { FACILITIES, FAMILY, GIVEN, POSITIONS, STAFF, TIERS } from '../data/league'
 import { profileSchema, USER, type Facility, type Game, type Player, type Position, type Profile, type ShotResult } from './model'
 import { clamp, fitnessOf, lineup, playFixture, randomFor, roll, table, type Random } from './simulation'
@@ -137,9 +143,15 @@ export function sell(game: Game, id: string) {
   return next
 }
 
-export function decideEvent(game: Game, accept: boolean) {
+export function decideEvent(game: Game, accept: boolean, mode?: 'auto' | 'played') {
   if (!game.event) throw new GameError('No hay decisiones pendientes.')
   const next = structuredClone(game)
+  if (game.legacyEventTarget && accept) {
+    const winner = game.legacyTruco ? replayTruco(game.legacyTruco).winner : null
+    if (winner === null && mode !== 'auto') throw new GameError('Terminá el truco o elegí la resolución automática.')
+    accept = winner === null ? randomFor(next)() < trucoOdds(game, game.legacyTruco) : winner === 0
+    if (game.event === 'barrio' && next.funds < 400) accept = false
+  }
   if (game.event === 'barrio' && accept) {
     transaction(next, 'Entrenamiento abierto', -400)
     next.fans = clamp(next.fans + 10)
@@ -151,6 +163,8 @@ export function decideEvent(game: Game, accept: boolean) {
   }
   if (game.event === 'vestuario' && !accept) next.board = clamp(next.board + 4)
   next.event = null
+  delete next.legacyEventTarget
+  delete next.legacyTruco
   return next
 }
 
@@ -172,6 +186,7 @@ export function settleRound(game: Game, results: Game['results'][number], rng: R
   game.round++
   game.results.push(results)
   game.pending = null
+  delete game.legacyTruco
   game.morale = clamp(game.morale + swing)
   game.board = clamp(game.board + (difference > 0 ? modern ? 2 : 4 : difference === 0 ? 0 : modern ? -2 : -3))
   game.fans = clamp(game.fans + (difference > 0 ? modern ? 2 : 4 : difference === 0 ? 1 : modern ? -1 : -2))
@@ -202,6 +217,8 @@ export function settleRound(game: Game, results: Game['results'][number], rng: R
   }
   if (game.round % (modern ? 4 : 2) === 0) refreshMarket(game, rng)
   game.event = modern ? null : game.round === 2 ? 'barrio' : game.round === 5 ? 'vestuario' : null
+  const settings = gameplayOf(game)
+  if (game.event && settings.mode === 'truco') game.legacyEventTarget = settings.careerPoints
   return game
 }
 
@@ -222,20 +239,36 @@ export function playRound(game: Game, injected?: Random) {
   const match = matchOf(results)
   if (next.round === 0 || rng() < 0.5) {
     const rival = next.opponents.find(team => team.id === (match.home === USER ? match.away : match.home))!
+    const kind = next.round === 0 || rng() < 0.65 ? 'penalty' : 'freeKick'
+    const minute = roll(rng, 67, 88)
+    const settings = gameplayOf(game)
     next.pending = {
-      kind: next.round === 0 || rng() < 0.65 ? 'penalty' : 'freeKick',
-      game: results, atHome: match.home === USER, difficulty: clamp(Math.round((rival.rating - 39) / 10), 1, 5),
-      minute: roll(rng, 67, 88),
+      kind, minute, game: results, atHome: match.home === USER, difficulty: clamp(Math.round((rival.rating - 39) / 10), 1, 5),
+      ...(settings.mode === 'truco' ? { trucoTarget: settings.careerPoints } :
+        { setup: careerShot(game, kind, match, minute, (next.seed ^ 0x63e2a511) >>> 0) }),
     }
     return next
   }
   return settleRound(next, results, rng)
 }
 
-export function saveChanceShot(game: Game, shot: ShotResult): Game {
+export function startLegacyTruco(game: Game, now: number): Game {
+  const target = game.pending?.trucoTarget ?? game.legacyEventTarget
+  if (!target) throw new GameError('Esta jugada no se resuelve con truco.')
+  if (game.legacyTruco) return game
+  const next = { ...game }
+  const seed = Math.floor(randomFor(next)() * 0x100000000)
+  return { ...next, legacyTruco: trucoSession(seed, now, target, game.pending?.difficulty ?? 2, game) }
+}
+
+export function legacyTrucoAction(game: Game, session: Session, action: Action): Game {
+  return game.legacyTruco ? { ...game, legacyTruco: appendTruco(game.legacyTruco, session, action) } : game
+}
+
+export function saveChanceShot(game: Game, shot: ShotResult, strike?: StrikeDetail): Game {
   if (!game.pending) throw new GameError('Esta jugada ya se resolvió.')
-  if (game.pending.shot) throw new GameError('El resultado de este tiro ya está guardado.')
-  return { ...game, pending: { ...game.pending, shot } }
+  if (game.pending.shot || game.pending.trucoTarget || strike && strike.outcome !== shot) throw new GameError('El resultado de este tiro ya está guardado.')
+  return { ...game, pending: { ...game.pending, shot, strike } }
 }
 
 export function resolveChance(game: Game, goal: boolean | 'auto', injected?: Random) {
@@ -243,8 +276,12 @@ export function resolveChance(game: Game, goal: boolean | 'auto', injected?: Ran
   const next = structuredClone(game)
   const chance = next.pending!
   const rng = randomFor(next, injected)
-  const scored = chance.shot ? chance.shot === 'goal' :
-    goal === 'auto' ? rng() < (chance.kind === 'penalty' ? 0.81 : 0.42) - chance.difficulty * 0.055 : goal
+  const winner = next.legacyTruco ? replayTruco(next.legacyTruco).winner : null
+  if (chance.trucoTarget && winner === null && goal !== 'auto') throw new GameError('Terminá la partida de truco.')
+  const probability = (chance.kind === 'penalty' ? .81 : .42) - chance.difficulty * .055
+  const scored = chance.trucoTarget ? winner === null ? rng() < trucoOdds(game, next.legacyTruco, probability) : winner === 0 :
+    chance.shot ? chance.shot === 'goal' : goal === 'auto' ? rng() < probability : goal
+  if (chance.strike) next.arcade = rememberStrike(next, chance.kind, chance.strike)
   if (scored) {
     const match = matchOf(chance.game)
     if (chance.atHome) match.homeGoals++

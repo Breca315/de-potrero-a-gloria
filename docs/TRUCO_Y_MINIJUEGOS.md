@@ -16,7 +16,7 @@ La mano sin canto vale un punto. Querer truco, retruco o vale cuatro la lleva a 
 
 ### Rápido y clásico
 
-- **A 6**. Un solo tramo. La falta vale lo que le falta a quien va adelante para llegar a 6. Es la modalidad de todos los desafíos de carrera.
+- **A 3, 6 o 9**. Un solo tramo. La falta vale lo que le falta a quien va adelante para llegar al objetivo. En el modo de 3, un real envido querido puede cerrar la partida en la primera mano.
 - **A 15**. Un tramo a buenas. La falta vale lo que le falta a quien va adelante para llegar a 15.
 - **A 30**. Malas hasta 14 y buenas desde 15. Si ambos están en malas, la falta vale lo que le falta a quien gana el tanto para llegar a 15. En buenas, vale lo que le falta al que va adelante para llegar a 30.
 
