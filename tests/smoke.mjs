@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { chromium } from 'playwright-core'
+
+const BASE = process.env.POTRERO_TEST_URL ?? 'http://127.0.0.1:3000'
+const KEY = 'de-potrero-a-gloria.partida'
+const browser = await chromium.launch({
+  executablePath: process.env.POTRERO_CHROMIUM ?? '/usr/bin/chromium',
+  args: ['--no-sandbox'],
+})
+const errors = []
+const mobile = await browser.newContext({
+  viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1,
+})
+const page = await mobile.newPage()
+page.on('pageerror', error => errors.push(error.message))
+const button = (name) => page.getByRole('button', { name, exact: true })
+const tap = (name) => button(name).tap()
+const state = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY)
+const noOverflow = async (screen, at = page) => {
+  assert(await at.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Desborde horizontal en ' + screen)
+}
+const ready = (name) => page.getByRole('heading', { name, exact: true }).first().waitFor()
+
+try {
+  await page.addInitScript(() => { Math.random = () => 3 / 2 ** 32 })
+  await page.goto(BASE)
+  await ready('Fundá tu club')
+  await noOverflow('bienvenida')
+  await page.getByLabel('Nombre del club').fill('Atlético Las Moras')
+  await tap('Celeste')
+  await tap('rombo')
+  await page.getByLabel(/Dedicatoria/).fill('Para todos los que juegan en el barrio')
+  await tap('Fundar mi club')
+  await ready('Atlético Las Moras')
+  assert.equal((await state()).players.length, 15)
+  assert.equal((await state()).profile.shield, 'rombo')
+  await noOverflow('inicio')
+
+  await tap('Mercado')
+  await ready('Mercado')
+  await noOverflow('mercado')
+  await page.getByRole('button', { name: 'Negociar', exact: true }).first().tap()
+  await page.getByRole('button', { name: /^100% ·/ }).tap()
+  assert.equal((await state()).players.length, 16)
+  const afterTransfer = (await state()).funds
+  await tap('Club')
+  await ready('Mi club')
+  await noOverflow('club')
+  await page.getByRole('button', { name: /^Mejorar ·/ }).first().tap()
+  assert.equal((await state()).facilities.estadio, 2)
+  assert((await state()).funds < afterTransfer)
+
+  await tap('Plantel')
+  await page.getByLabel('Formación').selectOption('4-3-3')
+  await page.getByLabel('Estilo').selectOption('Contraataque')
+  await page.getByRole('button', { name: 'Dar prioridad', exact: true }).first().tap()
+  assert.equal((await state()).shape, '4-3-3')
+  assert.equal((await state()).preferred.length, 1)
+  await noOverflow('plantel')
+  await tap('Inicio')
+  await tap('Jugar fecha')
+  await ready('Ocasión decisiva')
+  const pending = (await state()).pending
+  await page.reload()
+  assert.deepEqual((await state()).pending, pending)
+  await tap('Practicar penales')
+  await ready('Tanda de penales')
+  await tap('Salir del minijuego')
+  assert.deepEqual((await state()).pending, pending)
+  await tap('Continuar partido')
+  await tap('Jugar la ocasión')
+  await ready('Penal para tu club')
+  await noOverflow('penal')
+  await tap('Derecha arriba')
+  await tap('Cargar')
+  await tap('Pausar')
+  assert.equal(await button('Patear').isDisabled(), true)
+  await tap('Reanudar')
+  await page.waitForFunction(() => parseInt(document.querySelector('.power-track i').style.left, 10) >= 66)
+  await tap('Patear')
+  await tap('Confirmar jugada')
+  await ready('Final del partido')
+  assert.equal((await state()).round, 1)
+  await tap('Seguir')
+
+  while ((await state()).round < 7) {
+    const { event } = await state()
+    if (event === 'barrio') await tap('Entrenar a puertas cerradas')
+    if (event === 'vestuario') await tap('Entrenar normalmente · +4 directiva')
+    await tap('Jugar fecha')
+    if ((await state()).pending) await tap('Resolver automáticamente')
+    await ready('Final del partido')
+    await tap('Seguir')
+  }
+  await tap('Cobrar premio y seguir')
+  assert.equal((await state()).season, 2)
+  assert.equal((await state()).history.length, 1)
+  await tap('Competición')
+  await noOverflow('competición')
+  await page.reload()
+  assert.equal((await state()).season, 2)
+  const persisted = await state()
+  await tap('Practicar penales')
+  await ready('Tanda de penales')
+  await tap('Salir del minijuego')
+  assert.deepEqual(await state(), persisted)
+  await tap('Practicar tiros libres')
+  await ready('Tiro libre')
+  await page.getByLabel('Efecto').selectOption('-0.7')
+  await tap('Cargar')
+  await tap('Patear')
+  await tap('Volver a intentar')
+  await tap('Salir del minijuego')
+  await tap('Club')
+  const download = page.waitForEvent('download')
+  await tap('Exportar partida')
+  assert.equal((await download).suggestedFilename(), 'potrero-partida.json')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'potrero-partida.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(persisted)),
+  })
+  await tap('Reemplazar partida')
+  assert.deepEqual(await state(), persisted)
+  await page.getByRole('button', { name: 'Cerrar aviso', exact: true }).click()
+
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  await desktop.route('**/*', route => new URL(route.request().url()).origin === new URL(BASE).origin ? route.continue() : route.abort())
+  await desktop.goto(BASE)
+  await desktop.evaluate(({ key, game }) => localStorage.setItem(key, JSON.stringify(game)), { key: KEY, game: persisted })
+  await desktop.reload()
+  await desktop.getByRole('heading', { name: 'Atlético Las Moras' }).waitFor()
+  await noOverflow('escritorio', desktop)
+  await desktop.getByRole('button', { name: 'Plantel', exact: true }).focus()
+  await desktop.keyboard.press('Enter')
+  await desktop.getByRole('heading', { name: 'Plantel', exact: true }).waitFor()
+  await noOverflow('plantel de escritorio', desktop)
+  await desktop.getByRole('button', { name: 'Inicio', exact: true }).click()
+  await mkdir('test-results', { recursive: true })
+  await desktop.screenshot({ path: 'test-results/inicio-escritorio.png', animations: 'disabled' })
+  await page.screenshot({ path: 'test-results/inicio-movil.png', animations: 'disabled' })
+  assert.deepEqual(errors, [])
+  console.log('Flujo completo verificado en móvil táctil de 390 px y escritorio de 1440 px.')
+} finally {
+  await browser.close()
+}

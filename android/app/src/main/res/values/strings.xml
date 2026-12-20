@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">De Potrero a Gloria</string>
+    <string name="title_activity_main">De Potrero a Gloria</string>
+    <string name="package_name">ar.depotreroagloria.game</string>
+    <string name="custom_url_scheme">ar.depotreroagloria.game</string>
+</resources>
