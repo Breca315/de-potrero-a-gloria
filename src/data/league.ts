@@ -8,7 +8,7 @@ export const SHAPES = {
 } as const
 export const STYLES = ['Equilibrado', 'Posesión', 'Contraataque', 'Presión', 'Defensivo'] as const
 export const SHIELDS = ['clásico', 'rombo', 'círculo'] as const
-export const OBJECTIVES = ['Top 6', 'Top 4', 'Ascender'] as const
+export const OBJECTIVES = ['Top 6', 'Top 4', 'Ascender', 'Top 12', 'Top 8', 'Ser campeón'] as const
 export const STAFF = {
   Barrio: { cost: 0, description: 'El equipo que te acompañó desde el primer día.', boost: 0 },
   Formador: { cost: 2600, description: 'Tus juveniles crecen más al terminar cada temporada.', boost: 0 },
@@ -25,6 +25,12 @@ export const LEAGUE_CLUBS = [
   ['Defensores del Sol', '#62c3ca'], ['Nueva Aurora', '#c171a8'], ['Río Chico', '#7996f2'],
   ['Villa Horizonte', '#d2ce67'], ['Paseo Norte', '#65aeb0'], ['Estrella del Valle', '#e09b65'],
   ['Monte Claro', '#e28571'], ['Cumbre Azul', '#5c9ee9'],
+  ['La Bajada', '#46b894'], ['Deportivo Junco', '#dd7763'], ['Barrancas FC', '#c69c48'],
+  ['Club del Faro', '#79a2df'], ['Piedra Blanca', '#ac8edf'], ['Las Vías', '#c6a950'],
+  ['Puerto Chico', '#81c3bb'], ['Coronel Paso', '#d28595'], ['Punta Este', '#9abe65'],
+  ['Estación Oeste', '#ea9e70'], ['La Herradura', '#819fbb'], ['Colonia Alta', '#c593b2'],
+  ['Viejo Molino', '#bd8369'], ['Juventud del Prado', '#62b896'], ['Atlético Laguna', '#849dda'],
+  ['Sierra Chica', '#c97c84'], ['Unión de los Tilos', '#c5c982'], ['Los Aromos', '#80baac'],
 ] as const
 
 export const GIVEN = ['Mateo', 'Thiago', 'Julián', 'Facundo', 'Juan', 'Renzo', 'Bruno', 'Nicolás', 'Tomás', 'Lautaro', 'Valentín', 'Felipe', 'Ramiro', 'Benicio', 'Lucas', 'Agustín', 'Elías', 'Joaquín', 'Santiago', 'Franco']

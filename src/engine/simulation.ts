@@ -25,10 +25,14 @@ export function calendar(ids: string[]): Fixture[][] {
   })
 }
 
+export const fitnessOf = (player: Game['players'][number]) => player.fitness ?? 100
+export const effectiveRating = (player: Game['players'][number]) => player.rating - (100 - fitnessOf(player)) * .14
+
 export function lineup(game: Game) {
   const picked = new Set(game.preferred)
-  const candidates = [...game.players].sort((a, b) =>
-    Number(picked.has(b.id)) - Number(picked.has(a.id)) || b.rating - a.rating || b.morale - a.morale,
+  const fit = game.players.filter(player => !player.injury)
+  const candidates = (fit.length >= 11 ? fit : [...game.players]).sort((a, b) =>
+    Number(!!a.injury) - Number(!!b.injury) || Number(picked.has(b.id)) - Number(picked.has(a.id)) || effectiveRating(b) - effectiveRating(a) || b.morale - a.morale,
   )
   const shape = SHAPES[game.shape]
   const positions: Position[] = ['ARQ', 'DEF', 'MED', 'DEL']
@@ -47,14 +51,14 @@ export function strengths(game: Game) {
   const eleven = lineup(game)
   const avg = (position: Position) => {
     const group = eleven.filter(slot => slot.position === position)
-    return group.reduce((sum, { player }) => sum + player.rating + (player.morale - 60) * 0.10 -
+    return group.reduce((sum, { player }) => sum + effectiveRating(player) - (player.injury ? 18 : 0) + (player.morale - 60) * 0.10 -
       (player.position === position ? 0 : position === 'ARQ' ? 25 : 12), 0) / group.length
   }
   const bonus = (game.facilities.entrenamiento - 1) * 1.1 + (game.morale - 60) * 0.08 + STAFF[game.staff].boost
   const attack = 0.65 * avg('DEL') + 0.35 * avg('MED') + bonus
   const defense = 0.6 * avg('DEF') + 0.28 * avg('ARQ') + 0.12 * avg('MED') + bonus
   const styles = {
-    Equilibrado: [0, 0], Posesión: [3, 1], Contraataque: [2, 3],
+    Equilibrado: [0, 0], Posesión: [3, 1], Contraataque: game.journey ? [1, 2] : [2, 3],
     Presión: [6, -3], Defensivo: [-6, 7],
   }
   const [off, def] = styles[game.style]
@@ -78,24 +82,32 @@ export function poisson(rng: Random, lambda: number): number {
   return goals
 }
 
-export function playFixture(game: Game, fixture: Fixture, rng: Random): Result {
+export function matchRates(game: Game, fixture: Fixture, preparation = { attack: 0, defense: 0 }) {
   const team = (id: string) => {
     if (id === USER) {
       const power = strengths(game)
-      const context = game.style === 'Contraataque' ? (fixture.away === USER ? 3 : -4) :
-        game.style === 'Posesión' && fixture.away === USER ? -3 : 0
-      return { ...power, attack: power.attack + context }
+      const rival = game.opponents.find(team => team.id === (fixture.home === USER ? fixture.away : fixture.home))
+      const context = game.style === 'Contraataque' ? game.journey ?
+        (rival?.style === 'Presión' || rival?.style === 'Posesión' ? 3 : rival?.style === 'Defensivo' ? -4 : 0) + Number(fixture.away === USER) :
+        fixture.away === USER ? 3 : -4 : game.style === 'Posesión' && fixture.away === USER ? -3 : 0
+      return { attack: power.attack + context + preparation.attack, defense: power.defense + preparation.defense }
     }
-    const rating = game.opponents.find(opponent => opponent.id === id)!.rating
-    return { attack: rating, defense: rating }
+    const rival = game.opponents.find(opponent => opponent.id === id)!
+    const modifiers = rival.style ? { Equilibrado: [0, 0], Posesión: [2, 1], Contraataque: [id === fixture.away ? 3 : 0, 2],
+      Presión: [4, -2], Defensivo: [-4, 5] }[rival.style] : [0, 0]
+    return { attack: (rival.attack ?? rival.rating) + modifiers[0], defense: (rival.defense ?? rival.rating) + modifiers[1] }
   }
   const home = team(fixture.home)
   const away = team(fixture.away)
   return {
-    ...fixture,
-    homeGoals: poisson(rng, clamp(1.36 * Math.exp((home.attack - away.defense) / 34), 0.38, 3.3)),
-    awayGoals: poisson(rng, clamp(1.05 * Math.exp((away.attack - home.defense) / 34), 0.32, 3.1)),
+    home: clamp(1.36 * Math.exp((home.attack - away.defense) / 34), 0.38, 3.3),
+    away: clamp(1.05 * Math.exp((away.attack - home.defense) / 34), 0.32, 3.1),
   }
+}
+
+export function playFixture(game: Game, fixture: Fixture, rng: Random): Result {
+  const rates = matchRates(game, fixture)
+  return { ...fixture, homeGoals: poisson(rng, rates.home), awayGoals: poisson(rng, rates.away) }
 }
 
 export function table(game: Game) {

@@ -1,3 +1,5 @@
+import { fastDate, nextDate } from './journey'
+import type { Game } from './model'
 import { describe, expect, it } from 'vitest'
 import { changeSession, dismissOffer, finishSession, offers, replayTruco, startSession } from './arcade'
 import { closeSeason, createGame, facilityCost, playRound, saveChanceShot, resolveChance, sign, transferPrice, upgrade } from './game'
@@ -7,7 +9,7 @@ import { actor, legalActions, type Side } from './truco/match'
 import { choose, observe } from './truco/rival'
 import { seeded } from './truco/cards'
 
-const boot = () => createGame({ name: 'El Potrero', shield: 'clásico', primary: '#72fa42', secondary: '#125427', dedication: '' }, 33)
+const boot = (): Game => ({ ...createGame({ name: 'El Potrero', shield: 'clásico', primary: '#72fa42', secondary: '#125427', dedication: '' }, 33, undefined, 8), version: 2 })
 const success = { score: 100, outcome: 'success', duration: 20000 } as const
 
 describe('Sesiones y recompensas de carrera', () => {
@@ -119,7 +121,8 @@ describe('Sesiones y recompensas de carrera', () => {
     let ended = { ...loan, round: 7, results: loan.schedule.map(round => round.map(fixture => ({ ...fixture, homeGoals: 0, awayGoals: 0 }))) }
     const next = closeSeason(ended)
     expect(next.players.some(candidate => candidate.id === player.id)).toBe(true)
-    ended = { ...next, round: 7, results: next.schedule.map(round => round.map(fixture => ({ ...fixture, homeGoals: 0, awayGoals: 0 }))) }
+    ended = next
+    while (ended.round < ended.schedule.length) ended = fastDate(ended.journey?.state === 'COMPLETED' ? nextDate(ended) : ended, () => 0)
     expect(closeSeason(ended).players.some(candidate => candidate.id === player.id)).toBe(false)
   })
 })

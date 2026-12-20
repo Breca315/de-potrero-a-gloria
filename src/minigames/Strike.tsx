@@ -14,7 +14,7 @@ const outcomeTips: Record<ShotOutcome, string> = {
 }
 
 export function Strike({ kind, chance, onClose, onResolve, backgrounded, onRecord, onShoot }: {
-  kind: ShotKind; chance?: Chance; onClose: () => void; onResolve?: (goal: boolean | 'auto') => void; backgrounded: boolean; onRecord?: (result: ArcadeResult) => void; onShoot?: (result: ShotOutcome) => boolean
+  kind: ShotKind; chance?: Pick<Chance, 'difficulty' | 'minute' | 'shot'>; onClose: () => void; onResolve?: (goal: boolean | 'auto') => void; backgrounded: boolean; onRecord?: (result: ArcadeResult) => void; onShoot?: (result: ShotOutcome) => boolean
 }) {
   const [difficulty, setDifficulty] = useState(chance?.difficulty ?? 1)
   const [zone, setZone] = useState<Zone>(ZONES[0])

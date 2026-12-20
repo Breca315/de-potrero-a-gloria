@@ -1,4 +1,6 @@
 import { drillTurns, isDrill, replayTruco } from './arcade'
+import { hasModernSeason, zone } from './competition'
+import { MATCH_KEEPER_ATTEMPTS } from './journey'
 import { GameError } from './game'
 import { gameSchema, USER, type Game, type Result } from './model'
 
@@ -6,10 +8,15 @@ export const SAVE_KEY = 'de-potrero-a-gloria.partida'
 export const SAVE_LIMIT = 4 * 1024 * 1024
 
 function validLeague(game: Game) {
+  const modern = hasModernSeason(game)
+  const size = modern ? 20 : 8
   const teams = new Set([USER, ...game.opponents.map(p => p.id)])
   const pairs = new Set<string>()
-  if (teams.size !== 8 || game.results.length !== game.round) return false
+  if (teams.size !== size || game.opponents.length !== size - 1 || game.schedule.length !== size - 1 ||
+    game.results.length !== game.round || game.round > game.schedule.length || modern !== !!game.journey || modern && game.version !== 2) return false
+  const homes = new Map<string, number>()
   for (const fixtures of game.schedule) {
+    if (fixtures.length !== size / 2) return false
     const seen = new Set<string>()
     for (const { home, away } of fixtures) {
       const pair = JSON.stringify([home, away].sort())
@@ -17,17 +24,46 @@ function validLeague(game: Game) {
       pairs.add(pair)
       seen.add(home)
       seen.add(away)
+      homes.set(home, (homes.get(home) ?? 0) + 1)
     }
   }
-  const sameFixtures = (scores: Result[], index: number) => game.schedule[index]?.every((fixture, i) =>
-    fixture.home === scores[i].home && fixture.away === scores[i].away,
-  )
-  if (!game.results.every(sameFixtures)) return false
-  if (game.pending) {
-    if (game.event || !sameFixtures(game.pending.game, game.round)) return false
-    if (game.pending.atHome !== game.pending.game.some(match => match.home === USER)) return false
+  if ([...teams].some(id => Math.abs((homes.get(id) ?? 0) * 2 - (size - 1)) !== 1)) return false
+  function sameFixtures(scores: Result[], index: number) {
+    const fixtures = game.schedule[index]
+    return fixtures?.length === scores.length && fixtures.every((fixture, i) =>
+      fixture.home === scores[i].home && fixture.away === scores[i].away)
   }
-  return !game.event || game.round === (game.event === 'barrio' ? 2 : 5)
+  function creditCheck(scores: Result[]) {
+    return scores.every(result => {
+      const ownHome = result.home === USER
+      if (!ownHome && result.away !== USER) return !result.credits
+      return result.credits?.length === (ownHome ? result.homeGoals : result.awayGoals) &&
+        result.credits.every(credit => credit.id !== credit.assist?.id)
+    })
+  }
+  if (!game.results.every((round, index) => sameFixtures(round, index) && (!modern || creditCheck(round)))) return false
+  if (!modern) {
+    if (game.pending && (game.event || !sameFixtures(game.pending.game, game.round) ||
+      game.pending.atHome !== game.pending.game.some(match => match.home === USER))) return false
+    return !game.event || game.round === (game.event === 'barrio' ? 2 : 5)
+  }
+  if (game.event || game.pending || game.positions?.length !== game.round) return false
+  const stage = game.journey!
+  if (stage.state === 'COMPLETED') return game.round > 0
+  if (game.round === game.schedule.length) return false
+  if (stage.state === 'POST_MATCH') return sameFixtures(stage.results, game.round) && creditCheck(stage.results)
+  if (stage.state === 'KEY_MOMENT') {
+    const fixtures = game.schedule[game.round]
+    const own = fixtures.find(fixture => fixture.home === USER || fixture.away === USER)!
+    if (stage.partial.home !== own.home || stage.partial.away !== own.away || stage.moment.atHome !== (own.home === USER)) return false
+    const others = fixtures.filter(fixture => fixture !== own)
+    if (!others.every((fixture, index) => fixture.home === stage.others[index].home && fixture.away === stage.others[index].away)) return false
+    if (stage.session && (stage.moment.shot || stage.moment.kind !== 'keeper' || stage.session.id !== 'keeper' ||
+      stage.session.offer || stage.session.actions.length || stage.session.rounds.length > MATCH_KEEPER_ATTEMPTS)) return false
+  }
+  if (stage.state === 'CHALLENGE' && stage.session && (stage.session.id !== stage.prep.id || stage.session.offer ||
+    stage.session.actions.length || stage.session.rounds.length > drillTurns(stage.prep.id))) return false
+  return true
 }
 
 function validRoster(game: Game) {
@@ -63,9 +99,12 @@ function validAccounts(game: Game) {
   }
   let tier = 0
   const historyOK = game.history.every((entry, index) => {
+    const size = entry.size ?? 8
+    const expected = zone(tier, entry.place, size)
     if (entry.season !== index + 1 || entry.tier !== tier || entry.trophy !== (entry.place === 1) ||
-      entry.promoted !== (entry.place <= 2 && tier < 6)) return false
-    tier += Number(entry.promoted)
+      entry.place > size || entry.points > (size - 1) * 3 || entry.promoted !== expected.promoted ||
+      (entry.relegated ?? false) !== expected.relegated) return false
+    tier += Number(entry.promoted) - Number(expected.relegated)
     return true
   })
   return balance === game.funds && historyOK && tier === game.tier && game.history.length === game.season - 1
@@ -84,7 +123,7 @@ export function decodeSave(json: string): Game {
   if (!validLeague(parsed.data) || !validRoster(parsed.data) || !validAccounts(parsed.data) || !validArcade(parsed.data)) {
     throw new GameError('La partida contiene datos inconsistentes. El guardado actual sigue intacto.')
   }
-  return parsed.data
+  return parsed.data.version === 1 ? { ...parsed.data, version: 2 } : parsed.data
 }
 
 export const encodeSave = (game: Game) => JSON.stringify(game)

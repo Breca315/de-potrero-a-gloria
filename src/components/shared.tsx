@@ -1,3 +1,4 @@
+import { recentForm } from '../engine/competition'
 import { useEffect, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Flag, Shield, Star, Trophy } from 'lucide-react'
@@ -51,7 +52,7 @@ export function SeasonHistory({ game }: { game: Game }) {
     {game.history.length === 0 && <li>Tu primera temporada todavía está en juego.</li>}
     {[...game.history].reverse().map(entry => <li key={entry.season}>
       <span className={entry.trophy ? 'positive' : 'muted'}>{entry.trophy ? <Trophy size={18} /> : <Flag size={18} />}</span>
-      <div>Temporada {entry.season}<small>{entry.points} pts · {entry.trophy ? 'Campeón' : entry.promoted ? 'Ascenso' : 'Permanencia'}{entry.trophy && entry.promoted ? ' y ascenso' : ''}</small></div>
+      <div>Temporada {entry.season}<small>{entry.points} pts · {entry.trophy ? 'Campeón' : entry.promoted ? 'Ascenso' : entry.relegated ? 'Descenso' : 'Permanencia'}{entry.trophy && entry.promoted ? ' y ascenso' : ''}</small></div>
       <strong>#{entry.place}</strong>
     </li>)}
   </ul></Section>
@@ -66,4 +67,10 @@ export function Dialog({ title, children, onDismiss }: { title: string; children
   }, [])
   return <dialog ref={dialog} aria-label={title} className="floating-dialog"
     onCancel={event => { event.preventDefault(); onDismiss() }}><h2>{title}</h2>{children}</dialog>
+}
+
+export function Form({ form }: { form: ReturnType<typeof recentForm> }) {
+  return <span className="form-markers" aria-label={form.length ? 'Forma · ' + form.map(item => ({ G: 'victoria', E: 'empate', P: 'derrota' })[item]).join(', ') : 'Sin partidos'}>
+    {form.length ? form.map((item, index) => <b className={'form-' + item} key={index}>{item}</b>) : <span>Sin partidos</span>}
+  </span>
 }

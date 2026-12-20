@@ -1,8 +1,10 @@
 # De Potrero a Gloria
 
-Juego de gestión futbolística en español argentino. Fundá un club, elegí la táctica y llevá al plantel desde la Liga Barrial hasta el Mundial de Clubes. Cada temporada dura siete fechas. Podés jugar las ocasiones decisivas o resolverlas automáticamente.
+Juego de gestión futbolística en español argentino. Fundá un club, elegí la táctica y llevá al plantel desde la Liga Barrial hasta el Mundial de Clubes. Cada temporada nueva dura 19 fechas con 20 clubes. Podés preparar cada encuentro, jugar las ocasiones decisivas o usar el avance rápido.
 
 Encontrá truco argentino, memoria, reflejos y otros ejercicios en **Minijuegos**. Las reglas y las recompensas están en [Truco y minijuegos](docs/TRUCO_Y_MINIJUEGOS.md).
+
+Leé [Temporadas y jornadas](docs/TEMPORADAS_Y_JORNADAS.md) para conocer el nuevo calendario, las etapas y la migración de partidas.
 
 ## Desarrollo web
 

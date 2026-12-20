@@ -1,0 +1,33 @@
+.date-desk { width: 100%; }
+.date-progress { padding: 10px 14px 3px; }
+.date-progress > div { display: flex; gap: 4px; padding-top: 8px; }
+.date-progress i { flex: 1; height: 4px; border-radius: 4px; background: #354337; }
+.date-progress .is-filled { background: var(--lime); }
+.date-content { display: grid; gap: 11px; padding: 0 14px 14px; }
+.date-content h3 { font-size: 1.55rem; }
+.scout-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.scout-details { padding: 0 10px 7px; border: 1px solid var(--line); border-radius: 8px; }
+.scout-details summary { min-height: 44px; padding: 12px 0; cursor: pointer; font-weight: 700; }
+.scout-details p { padding: 0 3px 6px; }
+.scout-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.scout-grid > div { display: grid; gap: 3px; justify-items: start; padding: 6px 8px; border-radius: 6px; background: #20342a; }
+.scout-grid > div > span:first-child { font-size: .75rem; color: var(--subtle); }
+.scout-grid .form-markers { justify-content: start; align-items: center; }
+.quick-play { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.quick-play small { color: var(--subtle); }
+.next-form { display: flex; gap: 6px; align-items: center; justify-content: center; color: var(--subtle); font-size: .76rem; }
+.form-markers { display: inline-flex; flex-wrap: wrap; gap: 2px; font-size: .67rem; font-weight: 650; }
+.form-markers b { width: 15px; height: 16px; display: inline-grid; place-items: center; border-radius: 3px; color: #eaf1e7; background: #374239; }
+.form-markers .form-G { background: #335528; color: #d9ffbd; }
+.form-markers .form-P { background: #65383a; color: #ffe5e5; }
+.full-standings th[scope=row] > .form-markers { display: inline-flex; margin: 3px 0 0 24px; }
+.position-legend { display: flex; gap: 10px; padding: 5px 10px; font-size: .75rem; }
+.position-legend:empty { display: none; }
+.full-standings th:nth-child(n+3), .full-standings td:nth-child(n+3) { width: 30px; }
+.position-history { display: grid; grid-template-columns: repeat(auto-fit, minmax(25px, 1fr)); gap: 4px; padding: 8px; }
+.position-history > div { display: grid; gap: 5px; text-align: center; }
+.position-history b { display: grid; place-items: center; min-height: 26px; color: #f6fae9; border-radius: 5px; background: color-mix(in srgb, #84bf4c, #183227 calc(var(--position) * 4%)); }
+.position-history small { color: var(--subtle); font-size: .64rem; }
+.club-stats { display: grid; gap: 5px; padding: 10px; }
+.club-stats > div { display: flex; justify-content: space-between; gap: 6px; padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.relegation-celebration { color: #ffd2bf; border-color: #9c665e; background: linear-gradient(110deg,#583a35,#302b27); }

@@ -4,7 +4,7 @@ import { ArrowRightLeft, BadgeDollarSign, ClipboardList, Search, Shirt } from 'l
 import { POSITIONS, SHAPES, STYLES } from '../data/league'
 import { canSell, OFFERS, offerPrice, transferPrice, salePrice, sell, setTactics, sign } from '../engine/game'
 import type { Game, Player, Position } from '../engine/model'
-import { lineup, strengths } from '../engine/simulation'
+import { fitnessOf, lineup, strengths } from '../engine/simulation'
 import type { Update } from './Club'
 import { Dialog, Heading, initials, money, Section } from './shared'
 
@@ -37,7 +37,7 @@ export function Roster({ game, update }: { game: Game; update: Update }) {
       <option value="">Todos los puestos</option>{POSITIONS.map(pos => <option key={pos} value={pos}>{names[pos]}</option>)}</select>}>
       <div className="cards">{show.map(player => <article className="player-card" key={player.id}>
         <PlayerHeader player={player} />
-        <div className="player-data"><span>Potencial <b>{player.potential}</b></span><span>Moral <b>{player.morale}%</b></span><span>Valor <b>$ {money(player.value)}</b></span></div>
+        <div className="player-data"><span>Potencial <b>{player.potential}</b></span><span>Moral <b>{player.morale}%</b></span>{game.journey && <span>Físico <b>{player.injury ? 'Baja · ' + player.injury : fitnessOf(player) + '%'}</b></span>}<span>Valor <b>$ {money(player.value)}</b></span></div>
         <div className="button-group">
           <button className="button secondary" disabled={!!game.pending} aria-pressed={game.preferred.includes(player.id)} onClick={() => update(g => setTactics(g, {
             preferred: g.preferred.includes(player.id) ? g.preferred.filter(id => id !== player.id) : [...g.preferred, player.id],
@@ -75,6 +75,7 @@ export function Market({ game, update, notice, offer, onOffer }: { game: Game; u
       <div className="market-filter"><Search size={19} /><select aria-label="Filtrar mercado por puesto" value={position} onChange={e => setPosition(e.target.value as Position | '')}>
         <option value="">Todos los puestos</option>{POSITIONS.map(pos => <option key={pos} value={pos}>{names[pos]}</option>)}</select></div>
       <div className="cards">{show.map(player => <article key={player.id} className="player-card"><PlayerHeader player={player} />
+        {game.arcade?.transfer === player.id && <span className="tag">Acuerdo de fecha · −15%</span>}
         <div className="player-data"><span>Potencial <b>{player.potential}</b></span><span>Precio <b>$ {money(player.value)}</b></span></div>
         <button disabled={!!game.pending || game.players.length >= 30} className="button secondary" onClick={() => setSelected(player.id)}>Negociar</button>
       </article>)}
@@ -88,7 +89,7 @@ export function Market({ game, update, notice, offer, onOffer }: { game: Game; u
       }}>Jugar por 15% de descuento</button>}
       <div className="offer-list">{([80, 90, 100] as const).map(percent => <button key={percent} className="button secondary"
         disabled={game.funds < transferPrice(game, active, percent) || (percent !== 100 && game.approached.includes(active.id))}
-        onClick={() => bid(active, percent)}><span>{percent === 100 && game.arcade?.transfer === active.id ? '−15% por el truco' : percent + '%'} · $ {money(transferPrice(game, active, percent))}</span><b>{Math.round(OFFERS[percent] * 100)}% de aceptación</b></button>)}
+        onClick={() => bid(active, percent)}><span>{percent === 100 && game.arcade?.transfer === active.id ? '−15% acordado' : percent + '%'} · $ {money(transferPrice(game, active, percent))}</span><b>{Math.round(OFFERS[percent] * 100)}% de aceptación</b></button>)}
         <button className="button secondary" disabled={game.funds < transferPrice(game, active, 'loan')} onClick={() => bid(active, 'loan')}>
           <span>Préstamo · $ {money(transferPrice(game, active, 'loan'))}</span><b>Hasta fin de temporada</b></button>
       </div>

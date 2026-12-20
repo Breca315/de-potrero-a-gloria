@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { changeStaff, closeSeason, createGame, decideEvent, GameError, playRound, resolveChance, sell, setTactics, sign, upgrade } from './game'
 import { decodeSave, encodeSave, persist, restore } from './save'
+import { fastDate, nextDate } from './journey'
 import { lineup, table } from './simulation'
 import { USER, type Game } from './model'
 
 const profile = { name: 'Villa Elvira', primary: '#91ed49', secondary: '#162926', shield: 'clásico' as const, dedication: '' }
-const club = (seed = 3) => createGame(profile, seed)
+const club = (seed = 3): Game => ({ ...createGame(profile, seed, undefined, 8), version: 2 })
 function finishSeason(game: Game, simulated?: () => number) {
-  while (game.round < 7) {
+  while (game.round < game.schedule.length) {
+    if (game.journey) { game = fastDate(game.journey.state === 'COMPLETED' ? nextDate(game) : game, simulated); continue }
     if (game.event) game = decideEvent(game, false)
     if (!game.pending) game = playRound(game, simulated)
     if (game.pending) game = resolveChance(game, true, simulated)
@@ -64,7 +66,7 @@ describe('Motor de liga y persistencia', () => {
   it('rechaza versiones ajenas, marcadores incompletos, dinero adulterado y cruces duplicados', () => {
     const game = club()
     expect(() => decodeSave('xxx')).toThrow(GameError)
-    expect(() => decodeSave(JSON.stringify({ ...game, version: 2 }))).toThrow(GameError)
+    expect(() => decodeSave(JSON.stringify({ ...game, version: 99 }))).toThrow(GameError)
     expect(() => decodeSave(encodeSave({ ...game, round: 1 }))).toThrow(GameError)
     expect(() => decodeSave(encodeSave({ ...game, funds: 1 }))).toThrow(GameError)
     expect(() => decodeSave(encodeSave({ ...game, schedule: Array(7).fill(game.schedule[0]) }))).toThrow(GameError)

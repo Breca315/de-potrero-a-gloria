@@ -12,6 +12,8 @@ import { cue, applyVisualSettings } from '../minigames/feedback'
 import { DrillArena } from '../minigames/DrillArena'
 import { TrucoTable } from '../minigames/truco/TrucoTable'
 import { ArcadeHub, InviteCard, type PracticeConfig } from './Arcade'
+import { dateDrillAttempt, finishPreparation, lockMomentShot, openDateDrill, practiceLimit, resolveMoment } from '../engine/journey'
+import { DateDesk } from './DateDesk'
 import { USER, type Game } from '../engine/model'
 import { decodeSave, encodeSave, persist, restore, SAVE_LIMIT } from '../engine/save'
 import { Strike } from '../minigames/Strike'
@@ -27,7 +29,7 @@ const pages = [
   { id: 'club', label: 'Club', icon: Shield }, { id: 'games', label: 'Minijuegos', icon: Gamepad2 },
 ] as const
 type Page = typeof pages[number]['id']
-type Overlay = 'arcade' | 'abandon' | 'match' | 'summary' | ShotKind | null
+type Overlay = 'date' | 'date-drill' | 'date-shot' | 'arcade' | 'abandon' | 'match' | 'summary' | ShotKind | null
 
 function initial() {
   try {
@@ -78,9 +80,9 @@ export function App() {
       if (!commit(next)) return false
       if (next.history.length > previous.history.length) {
         const result = next.history.at(-1)
-        if (result?.trophy || result?.promoted) {
+        if (result?.trophy || result?.promoted || result?.relegated) {
           setCelebration(result)
-          cue('reward')
+          cue(result.relegated ? 'miss' : 'reward')
         }
       }
       if (success) message(success)
@@ -140,7 +142,12 @@ export function App() {
   }, [notice, problem])
 
   function startRound() {
+    setNotice('')
     setPracticing(false)
+    if (latest.current?.journey) {
+      setOverlay('date')
+      return
+    }
     if (latest.current?.pending) {
       setOverlay('match')
       return
@@ -212,6 +219,9 @@ export function App() {
   const displayedMatch = game && (overlay === 'match' ? game.pending?.game : game.results.at(-1))?.find(f => f.home === USER || f.away === USER)
   const available = game ? offers(game) : []
   const session = game?.arcade?.active
+  const journey = game?.journey
+  const dateSession = journey?.state === 'CHALLENGE' || journey?.state === 'KEY_MOMENT' ? journey.session : undefined
+  const dateMoment = journey?.state === 'KEY_MOMENT' ? journey.moment : undefined
   const invite = <InviteCard offers={available} active={session} onAccept={accept}
     onSkip={offer => update(g => dismissOffer(g, offer.key))} onResume={() => setOverlay('arcade')} />
   const [isStrike, isMatch] = [overlay === 'penalty' || overlay === 'freeKick', overlay === 'match' || overlay === 'summary']
@@ -231,8 +241,8 @@ export function App() {
           <div className="budget" title="Presupuesto"><CircleDollarSign size={19} /><strong>$ {money(game.funds)}</strong></div>
         </header>
         <main key={page} className="content career-page" ref={content}>
-          {celebration && <section className={'club-celebration ' + (celebration.trophy ? 'title-celebration' : 'promotion-celebration')} role="status">
-            <Trophy size={27} /><div><h2>{celebration.trophy ? '¡Campeones!' : '¡Ascendiste!'}</h2>
+          {celebration && <section className={'club-celebration ' + (celebration.trophy ? 'title-celebration' : celebration.relegated ? 'relegation-celebration' : 'promotion-celebration')} role="status">
+            <Trophy size={27} /><div><h2>{celebration.trophy ? '¡Campeones!' : celebration.relegated ? 'Te toca volver a subir' : '¡Ascendiste!'}</h2>
               <p>{TIERS[celebration.tier]} · {celebration.points} pts{celebration.trophy && celebration.promoted ? ' · Ascenso conseguido' : ''}</p></div>
             <button className="icon-button" aria-label="Cerrar celebración" onClick={() => setCelebration(undefined)}><X size={19} /></button>
           </section>}
@@ -251,6 +261,21 @@ export function App() {
     </div>}
     {game && overlay && <div className="overlay">
       <div className="overlay-body" ref={overlayView} tabIndex={-1} role="dialog" aria-modal="true" aria-label={isStrike || overlay === 'arcade' || overlay === 'abandon' ? 'Minijuego' : 'Partido'}>
+        {overlay === 'date' && journey && <DateDesk game={game} update={update} onClose={() => setOverlay(null)}
+          onRoster={() => navigate('roster')} onShot={() => setOverlay('date-shot')} onDrill={() => {
+            if (update(g => openDateDrill(g, Date.now()))) setOverlay('date-drill')
+          }} />}
+        {overlay === 'date-drill' && dateSession && isDrill(dateSession.id) && <DrillArena
+          id={dateSession.id} session={dateSession} backgrounded={backgrounded} limit={practiceLimit(game)} onExit={() => setOverlay('date')}
+          onAttempt={(score, reaction) => update(g => dateDrillAttempt(g, dateSession, score, reaction))}
+          onFinish={() => {
+            const action = journey?.state === 'CHALLENGE' ? finishPreparation : resolveMoment
+            if (update(g => action(g, 'played', Date.now()))) setOverlay('date')
+          }} />}
+        {overlay === 'date-shot' && dateMoment && dateMoment.kind !== 'keeper' && <Strike kind={dateMoment.kind} chance={dateMoment}
+          backgrounded={backgrounded} onClose={() => setOverlay('date')}
+          onShoot={shot => update(g => lockMomentShot(g, shot))}
+          onResolve={result => { if (update(g => resolveMoment(g, result === 'auto' ? 'auto' : 'played', Date.now()))) setOverlay('date') }} />}
         {overlay === 'arcade' && session?.id === 'truco' && <TrucoTable session={session} backgrounded={backgrounded}
           onAction={action => update(g => changeSession(g, session, { action }))} onExit={() => setOverlay(null)}
           onFinish={() => conclude(session, {

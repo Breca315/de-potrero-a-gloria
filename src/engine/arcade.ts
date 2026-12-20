@@ -34,10 +34,11 @@ const defenseDrills = ['keeper', 'memory', 'sequence'] as const
 const attackDrills = ['vision', 'precision', 'memory'] as const
 
 export function offers(game: Game): Offer[] {
-  if (game.pending || game.round === 7) return []
-  const { season, round } = game
+  if (game.pending || game.round === game.schedule.length || game.journey && !['PRE_MATCH', 'COMPLETED', 'EVENT'].includes(game.journey.state)) return []
+  const { season } = game
+  const round = game.journey ? [0, 3, -1, 9, 11, 14, 17].indexOf(game.round) : game.round
   const active = (id: ArcadeId, reward: Offer['reward'], title: string, text: string, subject?: string): Offer => ({
-    key: [season, round, reward, subject].filter(value => value !== undefined).join('-'),
+    key: [season, game.round, reward, subject].filter(value => value !== undefined).join('-'),
     difficulty: difficulty(game, id, Number(round >= 5)), id, title, text, reward, subject,
   })
   const items: Offer[] = []
@@ -58,7 +59,7 @@ export function offers(game: Game): Offer[] {
     else if (round === 4 && season % 2 === 0) items.push(active('truco', 'sponsor', 'El patrocinador del barrio',
       'Si ganás, el patrocinador suma 5 de hinchada para el club. Podés seguir sin jugar.'))
   }
-  if (round === 2 || round === 6) {
+  if (!game.journey && (round === 2 || round === 6)) {
     const choices = round === 2 ? attackDrills : defenseDrills
     const lastId = game.arcade?.recent.filter(entry => isDrill(entry.id)).at(-1)?.id
     const preferred = round === 2 && season === 1 ? 'memory' : round === 6 && season === 1 ? 'keeper' : choices[(season + game.tier) % choices.length]

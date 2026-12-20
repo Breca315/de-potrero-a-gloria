@@ -3,7 +3,8 @@
 Fundar un club de barrio y convertirlo en potencia mundial. El usuario es fundador y DT. Referencia mecánica: Potrero El Ídolo (cartas, decisiones, temporadas); diferencial: club propio, instalaciones que evolucionan y minijuegos de habilidad que alteran momentos decisivos. Identidad visual original.
 ## Ciclo
 Crear club (nombre, colores, escudo geométrico), recibir plantilla ficticia y presupuesto; elegir objetivo, cuerpo técnico, formación y estilo; fichar/vender; simular fechas con eventos; intervenir en ocasiones decisivas; cerrar temporada, ascender o permanecer, cobrar premios, mejorar instalaciones y repetir. Guardar tras cada acción.
-## MVP
+## Formato inicial (partidas anteriores)
+El formato nuevo y su migración se describen en [Temporadas y jornadas](TEMPORADAS_Y_JORNADAS.md).
 Liga barrial de 8 clubes, 7 fechas todos contra todos, tabla consistente (3/1/0, diferencia de gol), ascenso de los dos primeros; siguientes niveles regional, tercera, segunda, primera, copa continental y mundial como progresión ficticia. En niveles superiores aumentar dificultad y premios. No bloquear el juego por descender o perder.
 Plantel inicial 15 jugadores ficticios con edad, posición, media, potencial, moral y valor. Atributos agregados arco/defensa/medio/ataque. Formaciones 4-4-2, 4-3-3, 3-5-2, 5-3-2; estilos posesión, contraataque, presión, defensivo. Fichajes limitados por presupuesto, negociación 80/90/100% con probabilidades visibles, venta y préstamos que vencen. Directiva, vestuario, hinchas y prestigio con límites 0–100 donde corresponda. Instalaciones estadio, cantera y entrenamiento con mejoras y costes visibles.
 ## Motor

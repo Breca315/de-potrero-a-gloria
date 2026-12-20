@@ -6,9 +6,9 @@ import type { Session } from '../engine/arcadeModel'
 import { cue } from './feedback'
 import { cellName, fieldCells, goalCells, goalName, keeperScore, memoryGuides, memoryScore, precisionMeter, precisionScore, setupDrill } from './drills'
 
-export function DrillArena({ id, session, backgrounded, onAttempt, onExit, onFinish }: {
+export function DrillArena({ id, session, backgrounded, onAttempt, onExit, onFinish, limit }: {
   id: DrillId; session: Session; backgrounded: boolean; onAttempt: (score: number, reaction: number) => boolean;
-  onExit: () => void; onFinish: () => void
+  onExit: () => void; onFinish: () => void; limit?: number
 }) {
   const [round, setRound] = useState(session.rounds.length)
   const [time, setTime] = useState(0)
@@ -18,7 +18,7 @@ export function DrillArena({ id, session, backgrounded, onAttempt, onExit, onFin
   const elapsed = useRef(0)
   const answered = useRef(false)
   const publish = useRef<(score: number, label: string, reaction?: number) => void>(() => {})
-  const turns = drillTurns(id)
+  const turns = limit ?? drillTurns(id)
   const complete = round >= turns
   const puzzle = setupDrill(id, session.seed, round, session.difficulty)
   const preview = time < puzzle.show

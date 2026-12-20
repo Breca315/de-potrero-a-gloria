@@ -1,6 +1,8 @@
-import { FACILITIES, FAMILY, GIVEN, LEAGUE_CLUBS, OBJECTIVES, POSITIONS, STAFF, TIERS } from '../data/league'
+import { FACILITIES, FAMILY, GIVEN, POSITIONS, STAFF, TIERS } from '../data/league'
 import { profileSchema, USER, type Facility, type Game, type Player, type Position, type Profile, type ShotResult } from './model'
-import { calendar, clamp, playFixture, randomFor, roll, table, type Random } from './simulation'
+import { clamp, fitnessOf, lineup, playFixture, randomFor, roll, table, type Random } from './simulation'
+
+import { buildLeague, currentMeetings, formatSize, goalPlace, hasModernSeason, zone } from './competition'
 
 export class GameError extends Error {}
 
@@ -12,21 +14,8 @@ function player(id: string, position: Position, age: number, rating: number, pot
   }
 }
 
-function prepareLeague(game: Game, rng: Random) {
-  const offset = (game.tier + game.season - 1) % LEAGUE_CLUBS.length
-  game.opponents = Array.from({ length: 7 }, (_, index) => {
-    const [name, color] = LEAGUE_CLUBS[(offset + index) % LEAGUE_CLUBS.length]
-    return { id: 'rival-' + index, name, color, rating: Math.min(92, 47 + game.tier * 6 + index + roll(rng, -3, 3)) }
-  })
-  const teams = [USER, ...game.opponents.map(({ id }) => id)]
-  // Shuffle the opponents without moving the rotating schedule's fixed club.
-  for (let index = teams.length - 1; index > 1; index--) {
-    const other = roll(rng, 1, index)
-    const team = teams[index]
-    teams[index] = teams[other]
-    teams[other] = team
-  }
-  game.schedule = calendar(teams)
+function prepareLeague(game: Game, rng: Random, legacy = false) {
+  buildLeague(game, rng, legacy)
   refreshMarket(game, rng)
 }
 
@@ -41,11 +30,11 @@ function refreshMarket(game: Game, rng: Random) {
   })
 }
 
-export function createGame(profile: Profile, seed = Math.floor(Math.random() * 0x100000000), injected?: Random): Game {
+export function createGame(profile: Profile, seed = Math.floor(Math.random() * 0x100000000), injected?: Random, format: 8 | 20 = 20): Game {
   const game: Game = {
-    version: 1, seed: seed >>> 0, profile: profileSchema.parse(profile),
+    version: format === 8 ? 1 : 2, seed: seed >>> 0, profile: profileSchema.parse(profile),
     season: 1, tier: 0, round: 0, funds: 9500, morale: 65, board: 65, fans: 45, prestige: 10,
-    objective: 'Top 4', staff: 'Barrio', shape: '4-4-2', style: 'Equilibrado',
+    objective: format === 8 ? 'Top 4' : 'Top 8', staff: 'Barrio', shape: '4-4-2', style: 'Equilibrado',
     facilities: { estadio: 1, cantera: 1, entrenamiento: 1 },
     players: [], preferred: [], market: [], approached: [], opponents: [],
     schedule: [], results: [], pending: null, event: null, history: [],
@@ -57,18 +46,18 @@ export function createGame(profile: Profile, seed = Math.floor(Math.random() * 0
     const rating = roll(rng, 47, 62)
     return player('fundador-' + index, position, roll(rng, 17, 32), rating, rating + roll(rng, 5, 18), rng)
   })
-  prepareLeague(game, rng)
+  prepareLeague(game, rng, format === 8)
   return game
 }
 
-function transaction(game: Game, label: string, amount: number) {
+export function transaction(game: Game, label: string, amount: number) {
   if (game.funds + amount < 0) throw new GameError('No te alcanza el presupuesto para esta operación.')
   game.funds += amount
   game.ledger.push({ label, amount, season: game.season })
 }
 
 function beforeMatch(game: Game) {
-  if (game.pending) throw new GameError('Primero resolvé la jugada del partido en curso.')
+  if (game.pending || game.journey?.state === 'KEY_MOMENT' || game.journey?.state === 'POST_MATCH') throw new GameError('Primero cerrá el partido en curso.')
 }
 
 type Settings = Partial<Pick<Game, 'shape' | 'style' | 'objective' | 'preferred'>>
@@ -77,6 +66,9 @@ export function setTactics(game: Game, settings: Settings): Game {
   beforeMatch(game)
   if (settings.objective && game.round !== 0) throw new GameError('El objetivo se elige antes de la primera fecha.')
   if (settings.preferred?.some(id => !game.players.some(p => p.id === id))) throw new GameError('Hay jugadores que no forman parte del plantel.')
+  const goal = settings.objective
+  if (game.journey && (goal === 'Top 6' || goal === 'Ser campeón' && game.tier < TIERS.length - 1 ||
+    goal === 'Ascender' && game.tier === TIERS.length - 1)) throw new GameError('Ese objetivo no corresponde a esta categoría.')
   return { ...game, ...settings }
 }
 
@@ -130,7 +122,8 @@ export function sign(game: Game, id: string, offer: keyof typeof OFFERS | 'loan'
 
 export function canSell(game: Game, target: Player) {
   const others = game.players.filter(p => p.id !== target.id && !p.loan)
-  return !target.loan && others.length >= 11 && others.some(p => p.position === 'ARQ')
+  const available = game.players.filter(p => p.id !== target.id && !p.injury)
+  return !target.loan && others.length >= 11 && others.some(p => p.position === 'ARQ') && available.length >= 11
 }
 
 export function sell(game: Game, id: string) {
@@ -162,29 +155,60 @@ export function decideEvent(game: Game, accept: boolean) {
 }
 
 const matchOf = (results: Game['results'][number]) => results.find(fixture => fixture.home === USER || fixture.away === USER)!
-function finishRound(game: Game, results: Game['results'][number], rng: Random) {
+export const roundPayroll = (game: Game) => game.players.reduce((sum, p) =>
+  sum + 8 + Math.floor(p.rating / 8) + (p.loan ? 1 : 3), 0) + (game.staff === 'Barrio' ? 0 : 35)
+
+export function settleRound(game: Game, results: Game['results'][number], rng: Random) {
+  const fixtures = game.schedule[game.round]
+  if (!fixtures || results.length !== fixtures.length || !results.every((result, index) =>
+    result.home === fixtures[index].home && result.away === fixtures[index].away) ||
+    game.journey && game.journey.state !== 'POST_MATCH') throw new GameError('Esta fecha no se puede cerrar.')
   const match = matchOf(results)
   const home = match.home === USER
   const difference = home ? match.homeGoals - match.awayGoals : match.awayGoals - match.homeGoals
-  const swing = difference > 0 ? 5 : difference === 0 ? 1 : -4
+  const modern = hasModernSeason(game)
+  const swing = difference > 0 ? modern ? 3 : 5 : difference === 0 ? 1 : modern ? -3 : -4
+  const starters = new Set(modern ? lineup(game).map(slot => slot.player.id) : game.preferred)
   game.round++
   game.results.push(results)
   game.pending = null
   game.morale = clamp(game.morale + swing)
-  game.board = clamp(game.board + (difference > 0 ? 4 : difference === 0 ? 0 : -3))
-  game.fans = clamp(game.fans + (difference > 0 ? 4 : difference === 0 ? 1 : -2))
-  const starters = new Set(game.preferred)
-  game.players = game.players.map(p => ({ ...p, morale: clamp(p.morale + swing + Number(starters.has(p.id))) }))
-  const income = (home ? 620 + game.facilities.estadio * 310 + game.fans * 5 : 480) + game.tier * 200
+  game.board = clamp(game.board + (difference > 0 ? modern ? 2 : 4 : difference === 0 ? 0 : modern ? -2 : -3))
+  game.fans = clamp(game.fans + (difference > 0 ? modern ? 2 : 4 : difference === 0 ? 1 : modern ? -1 : -2))
+  game.players = game.players.map(p => {
+    const next = { ...p, morale: clamp(p.morale + swing + Number(starters.has(p.id))) }
+    if (modern) {
+      const strain = starters.has(p.id) ? 8 + (game.style === 'Presión' ? 4 : 0) - Math.min(3, game.facilities.entrenamiento - 1) : -18
+      next.fitness = clamp(fitnessOf(p) - strain, 35, 100)
+      if (p.injury === 1) delete next.injury
+      else if (p.injury) next.injury = p.injury - 1
+    }
+    return next
+  })
+  const income = modern ?
+    (home ? 405 + game.facilities.estadio * 65 + Math.floor(game.fans * 1.1) : 385) + game.tier * 58 :
+    (home ? 620 + game.facilities.estadio * 310 + game.fans * 5 : 480) + game.tier * 200
   transaction(game, home ? 'Recaudación · fecha ' + game.round : 'Aporte de liga · fecha ' + game.round, income)
-  if (game.round % 2 === 0) refreshMarket(game, rng)
-  game.event = game.round === 2 ? 'barrio' : game.round === 5 ? 'vestuario' : null
+  if (modern) {
+    const wages = roundPayroll(game)
+    const paid = Math.min(wages, game.funds)
+    transaction(game, paid < wages ? 'Sueldos parciales · fecha ' + game.round : 'Sueldos · fecha ' + game.round, -paid)
+    if (paid < wages) {
+      game.board = clamp(game.board - 3)
+      game.morale = clamp(game.morale - 3)
+    }
+    const position = table(game).findIndex(row => row.id === USER) + 1
+    game.positions = [...game.positions ?? [], position]
+  }
+  if (game.round % (modern ? 4 : 2) === 0) refreshMarket(game, rng)
+  game.event = modern ? null : game.round === 2 ? 'barrio' : game.round === 5 ? 'vestuario' : null
   return game
 }
 
 export function playRound(game: Game, injected?: Random) {
   beforeMatch(game)
-  if (game.round === 7) throw new GameError('Cerrá la temporada para seguir jugando.')
+  if (game.journey) throw new GameError('Abrí la previa para preparar esta fecha.')
+  if (game.round === game.schedule.length) throw new GameError('Cerrá la temporada para seguir jugando.')
   if (game.event) throw new GameError('Resolvé primero la decisión del club.')
   const next = structuredClone(game)
   const rng = randomFor(next, injected)
@@ -205,7 +229,7 @@ export function playRound(game: Game, injected?: Random) {
     }
     return next
   }
-  return finishRound(next, results, rng)
+  return settleRound(next, results, rng)
 }
 
 export function saveChanceShot(game: Game, shot: ShotResult): Game {
@@ -226,21 +250,32 @@ export function resolveChance(game: Game, goal: boolean | 'auto', injected?: Ran
     if (chance.atHome) match.homeGoals++
     else match.awayGoals++
   }
-  return finishRound(next, chance.game, rng)
+  return settleRound(next, chance.game, rng)
 }
 
 export function closeSeason(game: Game, injected?: Random) {
-  if (game.round !== 7 || game.pending) throw new GameError('Todavía quedan fechas por jugar.')
+  if (game.round !== game.schedule.length || game.pending || game.journey && game.journey.state !== 'COMPLETED') throw new GameError('Todavía quedan fechas por jugar.')
   const next = structuredClone(game)
   const rng = randomFor(next, injected)
   const rows = table(next)
   const place = rows.findIndex(row => row.id === USER) + 1
-  const promoted = place <= 2 && next.tier < TIERS.length - 1
-  const reached = place <= [6, 4, 2][OBJECTIVES.indexOf(next.objective)]
-  const reward = 2200 + (9 - place) * (330 + 120 * next.tier) + (reached ? 1100 + OBJECTIVES.indexOf(next.objective) * 500 : 0)
+  const size = formatSize(game)
+  const { promoted, relegated } = zone(game.tier, place, size)
+  const reached = place <= goalPlace(game)
+  const modern = hasModernSeason(game)
+  const reward = modern ?
+    1950 + (size + 1 - place) * (112 + 28 * next.tier) + (reached ? 950 + Math.max(0, 9 - goalPlace(game)) * 75 : 0) :
+    2200 + (9 - place) * (330 + 120 * next.tier) + (reached ? 1100 + (game.objective === 'Ascender' ? 1000 : game.objective === 'Top 4' ? 500 : 0) : 0)
   transaction(next, 'Premio · temporada ' + next.season, reward)
-  next.history.push({ season: next.season, tier: next.tier, place, points: rows[place - 1].points, reward, promoted, trophy: place === 1 })
-  next.tier += Number(promoted)
+  next.history.push({
+    season: next.season, tier: next.tier, place, points: rows[place - 1].points, reward, promoted, relegated, trophy: place === 1,
+    size: modern ? 20 : 8, meetings: currentMeetings(next), positions: next.positions,
+  })
+  next.tier += Number(promoted) - Number(relegated)
+  next.version = 2
+  if (!modern) next.objective = game.objective === 'Ascender' ? 'Ascender' : 'Top 8'
+  if (next.tier === TIERS.length - 1 && next.objective === 'Ascender') next.objective = 'Ser campeón'
+  if (next.tier < TIERS.length - 1 && next.objective === 'Ser campeón') next.objective = 'Ascender'
   next.season++
   next.round = 0
   next.event = null
@@ -248,12 +283,14 @@ export function closeSeason(game: Game, injected?: Random) {
   next.morale = clamp(60 + (next.morale - 60) * 0.6)
   next.morale = Math.round(next.morale)
   next.board = clamp(next.board + (reached ? 9 : -7))
-  next.prestige = clamp(next.prestige + (promoted ? 15 : place === 1 ? 12 : 3))
+  next.prestige = clamp(next.prestige + (promoted ? 15 : place === 1 ? 12 : relegated ? -5 : 3))
   next.players = next.players.filter(p => !p.loan || p.loan >= next.season).map(p => {
-    const growth = p.age <= 25 ? roll(rng, 1, 3) + Math.floor(next.facilities.entrenamiento / 2) + Number(next.staff === 'Formador') :
+    const growth = p.age <= 25 ? roll(rng, 1, modern ? 2 : 3) + Math.floor(next.facilities.entrenamiento / 2) + Number(next.staff === 'Formador') :
       p.age >= 33 ? -roll(rng, 1, 2) : roll(rng, 0, 1)
     const rating = clamp(p.rating + growth, 35, p.potential)
-    return { ...p, rating, age: Math.min(60, p.age + 1), morale: 65, value: Math.max(220, p.value + growth * 100) }
+    const fresh = { ...p, rating, age: Math.min(60, p.age + 1), morale: 65, fitness: 100, value: Math.max(220, p.value + growth * 100) }
+    delete fresh.injury
+    return fresh
   })
   if (next.players.length < 30) {
     const rating = Math.min(79, 50 + next.tier * 4 + next.facilities.cantera)
